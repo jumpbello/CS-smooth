@@ -112,7 +112,9 @@ adb shell input swipe 540 1400 540 300 300; sleep 3; shot u3   # ujung daftar ti
 adb shell input swipe 540 500 540 1400 300; sleep 3
 press "Player"; shot u4
 adb shell input keyevent KEYCODE_BACK; sleep 3
-press "Layout"; press "Liquid Glass"; shot u5
+press "Layout"; shot u4b                                       # posisi saat dibuka
+for i in 1 2 3; do adb shell input swipe 540 500 540 1500 200; sleep 1; done
+press "Liquid Glass"; shot u5
 press "=Frosted" 25; shot u6                                   # preset diterapkan
 adb shell input keyevent KEYCODE_BACK; sleep 3
 press "Floating Tab Bar"; shot u7
@@ -132,7 +134,7 @@ pack() { # $1 = awalan nama bagian, sisanya = argumen montage
     base64 -w0 $name.jpg | split -b 3700 -d -a 2 - part-$name.
 }
 pack img -geometry 480x+3+3 -tile 2x shot-p[1-6].png
-pack ui -geometry 300x+3+3 -tile 4x shot-u[1-8].png
+pack ui -geometry 300x+3+3 -tile 4x shot-u*.png
 
 bash ci/annotate.sh notice angka < numbers.txt
 # satu annotation dibatasi sekitar 4 KB

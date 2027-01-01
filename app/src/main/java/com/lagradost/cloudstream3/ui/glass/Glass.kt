@@ -204,8 +204,12 @@ open class GlassDrawable(
         // tanpa blur (kualitas Performa / Android lama), teks di balik tab bar harus tertutup
         val unblurred = backdrop == null || Glass.quality == GlassQuality.PERFORMANCE
         if (part == GlassPart.TAB_BAR && unblurred) alpha = alpha.coerceAtLeast(0.95f)
+        // di atas video kacanya bening dan netral, kecuali pengguna memilih warna sendiri
+        val clear = part == GlassPart.PLAYER
+        if (clear) alpha *= 0.55f
+        val tinted = if (clear && style.color == 0) 0f else style.amount(GlassParam.TINT) * 0.7f
         fill = ColorUtils.setAlphaComponent(
-            ColorUtils.blendARGB(base, tint, style.amount(GlassParam.TINT) * 0.7f),
+            ColorUtils.blendARGB(base, tint, tinted),
             (alpha * 255).toInt(),
         )
 
