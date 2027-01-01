@@ -281,15 +281,11 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             val sStyle = CustomDecoder.style
             val binding = playerBinding ?: return@post
 
-            // baris judul menempati ruang pratinjau di atas bilah waktu
-            val titleRow = (binding.playerVideoTitleHolder.parent.parent as? View)
-                ?.takeIf { it.parent === binding.playerVideoBar }?.height ?: 0
-
             val move = if (isShowing) minOf(
                 // We do not want to drag down subtitles if the subtitle elevation is large
                 -sStyle.elevation.toPx,
                 // The lib uses Invisible instead of Gone for no reason
-                binding.previewFrameLayout.height - binding.bottomPlayerBar.height - titleRow
+                binding.previewFrameLayout.height - binding.bottomPlayerBar.height
             ) else -sStyle.elevation.toPx
 
             sView.animateY(move.toFloat())

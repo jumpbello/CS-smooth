@@ -113,7 +113,6 @@ adb shell input swipe 540 500 540 1400 300; sleep 3
 press "Player"; shot u4
 adb shell input keyevent KEYCODE_BACK; sleep 3
 press "Layout"; shot u4b                                       # posisi saat dibuka
-for i in 1 2 3; do adb shell input swipe 540 500 540 1500 200; sleep 1; done
 press "Liquid Glass"; shot u5
 press "=Frosted" 25; shot u6                                   # preset diterapkan
 adb shell input keyevent KEYCODE_BACK; sleep 3

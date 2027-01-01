@@ -13,6 +13,8 @@ import androidx.compose.ui.res.integerArrayResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.preference.PreferenceManager
+import com.lagradost.cloudstream3.ui.player.smooth.showDiagnosticDialog
 import com.lagradost.cloudstream3.CommonActivity.activity
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.actions.VideoClickActionHolder
@@ -29,11 +31,13 @@ import com.lagradost.cloudstream4.compose.PHONE
 import com.lagradost.cloudstream4.compose.TV
 import com.lagradost.cloudstream4.compose.isLayout
 import com.lagradost.cloudstream4.rememberAppSettings
+import com.mihon.common.preference.AndroidPreferenceStore
 import com.mihon.presentation.settings.Preference
 import com.mihon.presentation.settings.SearchableSettings
 import com.mihon.presentation.settings.collectAsState
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.reflect.jvm.jvmName
@@ -68,6 +72,7 @@ object SettingsPlayerScreen : SearchableSettings {
         val autoSkipEnabled by settings.player.autoSkipEnabled.collectAsState()
 
         return persistentListOf(
+            *smoothMotionGroups(),
             Preference.PreferenceGroup(
                 title = stringResource(R.string.pref_category_subtitles),
                 preferenceItems = persistentListOf(
@@ -409,5 +414,103 @@ object SettingsPlayerScreen : SearchableSettings {
             ),
 
             )
+    }
+
+    /** Smooth Motion, Stats for Nerds, dan Diagnostik. Key-nya sama dengan yang dibaca SmoothSettings. */
+    @Composable
+    private fun smoothMotionGroups(): Array<Preference> {
+        val context = LocalContext.current
+        val store = remember(context) {
+            AndroidPreferenceStore(PreferenceManager.getDefaultSharedPreferences(context))
+        }
+        val enabled = remember(store) { store.getBoolean(context.getString(R.string.smooth_motion_key), false) }
+        val mode = remember(store) { store.getString(context.getString(R.string.smooth_motion_mode_key), "auto") }
+        val on by enabled.collectAsState()
+        val custom = mode.collectAsState().value == "custom"
+        val icon = painterResource(R.drawable.ic_smooth_motion)
+
+        @Composable
+        fun list(key: Int, default: String, title: Int, values: Int, names: Int) =
+            Preference.PreferenceItem.ListPreference(
+                preference = store.getString(stringResource(key), default),
+                title = stringResource(title),
+                icon = icon,
+                enabled = on,
+                entries = stringArrayResource(values).zip(stringArrayResource(names)).toMap(),
+            )
+
+        val items = listOfNotNull<Preference.PreferenceItem<out Any, out Any>>(
+            Preference.PreferenceItem.SwitchPreference(
+                preference = enabled,
+                title = stringResource(R.string.smooth_motion),
+                subtitle = stringResource(R.string.smooth_motion_desc),
+                icon = icon,
+            ),
+            list(
+                R.string.smooth_motion_mode_key, "auto", R.string.smooth_motion_mode,
+                R.array.smooth_motion_mode_values, R.array.smooth_motion_mode_names,
+            ),
+            list(
+                R.string.smooth_motion_fps_key, "60", R.string.smooth_motion_fps,
+                R.array.smooth_motion_fps_values, R.array.smooth_motion_fps_names,
+            ),
+            Preference.PreferenceItem.SliderPreference(
+                preference = store.getInt(stringResource(R.string.smooth_motion_strength_key), 100),
+                title = stringResource(R.string.smooth_motion_strength),
+                subtitle = stringResource(R.string.smooth_motion_strength_desc),
+                icon = icon,
+                enabled = on,
+                valueRange = 0..100 step 5,
+                steps = 19,
+            ),
+            if (!custom) null else list(
+                R.string.smooth_motion_quality_key, "1280", R.string.smooth_motion_quality,
+                R.array.smooth_motion_quality_values, R.array.smooth_motion_quality_names,
+            ),
+            if (!custom) null else list(
+                R.string.smooth_motion_level_key, "1", R.string.smooth_motion_level,
+                R.array.smooth_motion_level_values, R.array.smooth_motion_level_names,
+            ),
+            Preference.PreferenceItem.SliderPreference(
+                preference = store.getInt(stringResource(R.string.smooth_motion_offset_key), 0),
+                title = stringResource(R.string.smooth_motion_offset),
+                subtitle = stringResource(R.string.smooth_motion_offset_desc),
+                icon = icon,
+                enabled = on,
+                valueRange = -200..300 step 10,
+                steps = 49,
+            ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = store.getBoolean(stringResource(R.string.smooth_motion_compare_key), false),
+                title = stringResource(R.string.smooth_motion_compare),
+                subtitle = stringResource(R.string.smooth_motion_compare_desc),
+                icon = icon,
+                enabled = on,
+            ),
+        )
+
+        return arrayOf(
+            Preference.PreferenceGroup(
+                title = stringResource(R.string.smooth_motion),
+                preferenceItems = items.toPersistentList(),
+            ),
+            Preference.PreferenceGroup(
+                title = stringResource(R.string.pref_category_stats),
+                preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = store.getBoolean(stringResource(R.string.stats_for_nerds_key), false),
+                        title = stringResource(R.string.stats_for_nerds),
+                        subtitle = stringResource(R.string.stats_for_nerds_desc),
+                        icon = icon,
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(R.string.diagnostic),
+                        subtitle = stringResource(R.string.diagnostic_desc),
+                        icon = painterResource(R.drawable.memory_24px),
+                        onClick = { activity?.let { showDiagnosticDialog(it) } },
+                    ),
+                ),
+            ),
+        )
     }
 }

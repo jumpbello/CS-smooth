@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ScrollView
 import androidx.cardview.widget.CardView
+import androidx.compose.ui.platform.AbstractComposeView
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.children
 import androidx.core.widget.NestedScrollView
@@ -44,6 +45,8 @@ object GlassStyler : FragmentManager.FragmentLifecycleCallbacks() {
             is CardView -> card(view)
             is RecyclerView -> recycler(view)
             is ScrollView, is NestedScrollView -> FloatingTabBar.current?.watch(view)
+            // layar Compose menggulir di dalam, jadi wadahnya yang diberi ruang
+            is AbstractComposeView -> FloatingTabBar.current?.watch(view)
             is FloatingActionButton, is ExtendedFloatingActionButton -> FloatingTabBar.current?.watch(view)
         }
         if (view is ViewGroup) view.children.forEach(::style)

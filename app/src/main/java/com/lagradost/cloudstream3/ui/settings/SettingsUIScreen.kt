@@ -22,6 +22,7 @@ import com.lagradost.cloudstream3.MainActivity
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.SearchQuality
 import com.lagradost.cloudstream3.mvvm.safe
+import com.lagradost.cloudstream3.ui.glass.showGlassSettings
 import com.lagradost.cloudstream3.ui.clear
 import com.lagradost.cloudstream3.ui.home.HomeChildItemAdapter
 import com.lagradost.cloudstream3.ui.home.ParentItemAdapter
@@ -80,6 +81,23 @@ object SettingsUIScreen : SearchableSettings {
         val settings = rememberAppSettings()
 
         return persistentListOf(
+            Preference.PreferenceGroup(
+                title = stringResource(R.string.pref_category_appearance),
+                preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(R.string.liquid_glass),
+                        subtitle = stringResource(R.string.liquid_glass_desc),
+                        icon = painterResource(R.drawable.colors_24px),
+                        onClick = { activity?.let { showGlassSettings(it, tabBarPage = false) } },
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(R.string.floating_tab_bar),
+                        subtitle = stringResource(R.string.floating_tab_bar_desc),
+                        icon = painterResource(R.drawable.palette_24px),
+                        onClick = { activity?.let { showGlassSettings(it, tabBarPage = true) } },
+                    ),
+                ),
+            ),
             Preference.PreferenceGroup(
                 title = stringResource(R.string.pref_category_looks),
                 preferenceItems = persistentListOf(
