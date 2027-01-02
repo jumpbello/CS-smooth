@@ -8,6 +8,9 @@ import com.google.android.material.snackbar.Snackbar
 import com.lagradost.api.Log
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.mvvm.logError
+import com.lagradost.cloudstream3.ui.glass.Glass
+import com.lagradost.cloudstream3.ui.glass.GlassDrawable
+import com.lagradost.cloudstream3.ui.glass.GlassPart
 import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
 
 object SnackbarHelper {
@@ -72,7 +75,12 @@ object SnackbarHelper {
             snackbar.show()
             currentSnackbar = snackbar
 
-            snackbar.setBackgroundTint(act.colorFromAttribute(R.attr.primaryBlackBackground))
+            if (Glass.style(GlassPart.MENU).enabled) {
+                snackbar.view.backgroundTintList = null
+                snackbar.view.background = GlassDrawable(GlassPart.MENU)
+            } else {
+                snackbar.setBackgroundTint(act.colorFromAttribute(R.attr.primaryBlackBackground))
+            }
             snackbar.setTextColor(act.colorFromAttribute(R.attr.textColor))
             snackbar.setActionTextColor(act.colorFromAttribute(R.attr.colorPrimary))
 

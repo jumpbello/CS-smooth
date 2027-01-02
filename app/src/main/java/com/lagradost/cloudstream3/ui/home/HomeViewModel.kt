@@ -41,6 +41,7 @@ import com.lagradost.cloudstream3.utils.AppContextUtils.loadResult
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.DOWNLOAD_HEADER_CACHE
 import com.lagradost.cloudstream3.utils.DOWNLOAD_HEADER_CACHE_BACKUP
+import com.lagradost.cloudstream3.ui.NsfwGuard
 import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.DataStoreHelper.deleteAllResumeStateIds
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getAllResumeStateIds
@@ -88,6 +89,7 @@ class HomeViewModel : ViewModel() {
                         headerCache
                     }
 
+                    if (!NsfwGuard.allowed(data.type, data.apiName)) return@mapNotNull null
                     val watchPos = getViewPos(resume.episodeId)
 
                     DataStoreHelper.ResumeWatchingResult(
@@ -204,6 +206,7 @@ class HomeViewModel : ViewModel() {
         val list = withContext(Dispatchers.IO) {
             watchStatusIds.filter { watchPrefNotNull.contains(it.second) }
                 .mapNotNull { getBookmarkedData(it.first) }
+                .filter { NsfwGuard.allowed(it.type, it.apiName) }
                 .sortedBy { -it.latestUpdatedTime }
         }
         _bookmarks.postValue(Pair(true, list))

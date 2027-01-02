@@ -1,5 +1,14 @@
 package com.lagradost.cloudstream3.ui.settings
 
+import android.app.Activity
+import androidx.appcompat.app.AlertDialog
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainActivity
+import com.lagradost.cloudstream3.ui.APIRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -158,7 +167,8 @@ object SettingsGeneralScreen : SearchableSettings {
                         title = stringResource(R.string.enable_nsfw_on_providers),
                         subtitle = stringResource(R.string.apply_on_restart),
                         icon = painterResource(R.drawable.outline_18_up_rating_24),
-                        preference = settings.provider.enableNsfwOnProviders
+                        preference = settings.provider.enableNsfwOnProviders,
+                        onValueChanged = { enable -> setAdult(activity, enable) },
                     ),
             )),
 
@@ -302,6 +312,32 @@ object SettingsGeneralScreen : SearchableSettings {
     }
 }
 
+
+/** Menyalakan 18+ butuh konfirmasi umur; setiap perubahan membuang cache dan memuat ulang daftar. */
+private suspend fun setAdult(activity: Activity?, enable: Boolean): Boolean {
+    if (enable) {
+        val adult = withContext(Dispatchers.Main) {
+            suspendCancellableCoroutine { result ->
+                if (activity == null) return@suspendCancellableCoroutine result.resume(false)
+                AlertDialog.Builder(activity, R.style.AlertDialogCustom)
+                    .setMessage(R.string.genre_adult_confirm)
+                    .setPositiveButton(R.string.yes) { _, _ -> result.resume(true) }
+                    .setNegativeButton(R.string.no) { _, _ -> result.resume(false) }
+                    .setOnCancelListener { result.resume(false) }
+                    .show()
+            }
+        }
+        if (!adult) return false
+    }
+    withContext(Dispatchers.Main) {
+        MainAPI.settingsForProvider.enableAdult = enable
+        APIRepository.clearCache()
+        MainActivity.reloadHomeEvent(true)
+        MainActivity.reloadLibraryEvent(true)
+        MainActivity.bookmarksUpdatedEvent(true)
+    }
+    return true
+}
 
 @PreviewLightDark
 @Composable

@@ -3,6 +3,7 @@ package com.lagradost.cloudstream3.ui.glass
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.res.ColorStateList
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.InsetDrawable
 import android.os.Build
@@ -107,6 +108,10 @@ class FloatingTabBar(
             bar.background = glass
         } else {
             bar.background = barBackground
+        }
+        if (style.enabled) {
+            bar.itemActiveIndicatorColor =
+                ColorStateList.valueOf(if (Glass.darkTheme) 0x38FFFFFF else 0x22000000)
         }
         bar.outlineProvider = ViewOutlineProvider.BACKGROUND
         bar.elevation = if (floating) dp(14) * style.amount(GlassParam.SHADOW) + dp(1) else dp(8).toFloat()

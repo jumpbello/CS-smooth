@@ -9,6 +9,7 @@ import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.MainActivity.Companion.afterPluginsLoadedEvent
 import com.lagradost.cloudstream3.MainPageRequest
+import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.SearchResponseList
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.TvType
@@ -16,6 +17,7 @@ import com.lagradost.cloudstream3.fixUrl
 import com.lagradost.cloudstream3.mvvm.Resource
 import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.mvvm.safeApiCall
+import com.lagradost.cloudstream3.newHomePageResponse
 import com.lagradost.cloudstream3.newSearchResponseList
 import com.lagradost.cloudstream3.utils.Coroutines.atomicListOf
 import com.lagradost.cloudstream3.utils.ExtractorLink
@@ -66,6 +68,12 @@ class APIRepository(val api: MainAPI) {
         private var cacheIndex: Int = 0
         const val CACHE_SIZE = 20
 
+        /** Dipanggil saat toggle 18+ berubah. */
+        fun clearCache() = cache.withLock {
+            cache.clear()
+            cacheIndex = 0
+        }
+
         fun getTimeout(desired: Long?): Long {
             return (desired ?: DEFAULT_TIMEOUT).coerceIn(MIN_TIMEOUT, MAX_TIMEOUT)
         }
@@ -78,6 +86,19 @@ class APIRepository(val api: MainAPI) {
     val mainPage = api.mainPage
     val hasQuickSearch = api.hasQuickSearch
     val vpnStatus = api.vpnStatus
+
+    private fun visible(item: SearchResponse) = NsfwGuard.allowed(item.type, item.apiName)
+
+    private fun guardSearch(list: SearchResponseList) =
+        newSearchResponseList(list.items.filter(::visible), list.hasNext)
+
+    private fun guard(response: LoadResponse): LoadResponse {
+        if (!NsfwGuard.allowed(response.type, response.apiName, response.tags)) {
+            throw ErrorLoadingException("Konten 18+ disembunyikan")
+        }
+        response.recommendations = response.recommendations?.filter(::visible)
+        return response
+    }
 
     suspend fun load(url: String): Resource<LoadResponse> {
         return safeApiCall {
@@ -98,7 +119,7 @@ class APIRepository(val api: MainAPI) {
                     found
                 }
 
-                if (cached != null) return@withTimeout cached
+                if (cached != null) return@withTimeout guard(cached)
                 api.load(fixedUrl)?.also { response ->
                     // Remove all blank tags as early as possible
                     response.tags = response.tags?.filter { it.isNotBlank() }
@@ -112,7 +133,7 @@ class APIRepository(val api: MainAPI) {
                             cache.add(add)
                         }
                     }
-                } ?: throw ErrorLoadingException()
+                }?.let(::guard) ?: throw ErrorLoadingException()
             }
         }
     }
@@ -123,8 +144,7 @@ class APIRepository(val api: MainAPI) {
 
         return safeApiCall {
             withTimeout(getTimeout(api.searchTimeoutMs)) {
-                (api.search(query, page)
-                    ?: throw ErrorLoadingException())
+                guardSearch(api.search(query, page) ?: throw ErrorLoadingException())
                 //                .filter { typesActive.contains(it.type) }
             }
         }
@@ -137,7 +157,7 @@ class APIRepository(val api: MainAPI) {
         return safeApiCall {
             withTimeout(getTimeout(api.quickSearchTimeoutMs)) {
                 newSearchResponseList(
-                    api.quickSearch(query) ?: throw ErrorLoadingException(),
+                    (api.quickSearch(query) ?: throw ErrorLoadingException()).filter(::visible),
                     false
                 )
             }
@@ -155,7 +175,7 @@ class APIRepository(val api: MainAPI) {
             withTimeout(getTimeout(api.getMainPageTimeoutMs)) {
                 api.lastHomepageRequest = unixTimeMS
 
-                nameIndex?.let { api.mainPage.getOrNull(it) }?.let { data ->
+                val pages = nameIndex?.let { api.mainPage.getOrNull(it) }?.let { data ->
                     listOf(
                         api.getMainPage(
                             page,
@@ -186,6 +206,14 @@ class APIRepository(val api: MainAPI) {
                                 }
                             }.map { it.await() }
                         }
+                    }
+                }
+                pages.map { home ->
+                    home?.let {
+                        newHomePageResponse(
+                            it.items.map { row -> row.copy(list = row.list.filter(::visible)) },
+                            it.hasNext
+                        )
                     }
                 }
             }

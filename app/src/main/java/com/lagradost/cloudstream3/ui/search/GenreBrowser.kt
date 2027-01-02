@@ -13,6 +13,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.text.InputType
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.ScrollView
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -26,19 +30,22 @@ import com.google.android.material.chip.ChipGroup
 import com.lagradost.cloudstream3.CommonActivity.showToast
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.app
-import com.lagradost.cloudstream3.mvvm.logError
+import com.lagradost.cloudstream3.ui.NsfwGuard
 import com.lagradost.cloudstream3.ui.quicksearch.QuickSearchFragment
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.Coroutines.main
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
 
-private data class CatalogItem(
+private data class CatalogMeta(
     @JsonProperty("name") val name: String?,
     @JsonProperty("poster") val poster: String?,
     @JsonProperty("releaseInfo") val year: String?,
+    @JsonProperty("imdbRating") val rating: String?,
+    @JsonProperty("genres") val genres: List<String>?,
+    @JsonProperty("genre") val genre: List<String>?,
 )
 
-private data class CatalogPage(@JsonProperty("metas") val metas: List<CatalogItem>?)
+private data class CatalogPage(@JsonProperty("metas") val metas: List<CatalogMeta>?)
 
 private data class AnimeTitle(@JsonProperty("romaji") val romaji: String?, @JsonProperty("english") val english: String?)
 private data class AnimeCover(@JsonProperty("large") val large: String?)
@@ -46,25 +53,74 @@ private data class AnimeMedia(
     @JsonProperty("title") val title: AnimeTitle?,
     @JsonProperty("coverImage") val cover: AnimeCover?,
     @JsonProperty("seasonYear") val year: Int?,
+    @JsonProperty("genres") val genres: List<String>?,
+    @JsonProperty("averageScore") val score: Int?,
 )
 private data class AnimePage(@JsonProperty("media") val media: List<AnimeMedia>?)
 private data class AnimeData(@JsonProperty("Page") val page: AnimePage?)
 private data class AnimeResponse(@JsonProperty("data") val data: AnimeData?)
 
-private const val MOVIES = 0
-private const val SERIES = 1
-private const val ANIME = 2
-private const val ADULT = 3
-
 // pilihan terakhir, supaya kembali dari pencarian tidak mulai dari awal
-private var lastGenre = "Action"
-private var lastType = MOVIES
-private var lastAnimeGenre = "Action"
+private var lastFilter = CatalogFilter(include = setOf("Action"))
 private var adultConfirmed = false // berlaku selama aplikasi berjalan
 
+/** Daftar genre gabungan untuk panel filter. */
+private val filterGenres = (catalogGenres + animeGenres).distinctBy(::normalizeGenre).sorted()
+
+private suspend fun cinemeta(series: Boolean, genre: String?, offset: Int): List<CatalogEntry> {
+    val kind = if (series) "series" else "movie"
+    val extra = listOfNotNull(genre?.let { "genre=$it" }, offset.takeIf { it > 0 }?.let { "skip=$it" })
+    val path = if (extra.isEmpty()) "" else "/" + extra.joinToString("&")
+    return app.get("https://v3-cinemeta.strem.io/catalog/$kind/top$path.json")
+        .parsed<CatalogPage>().metas.orEmpty().mapNotNull {
+            CatalogEntry(
+                it.name ?: return@mapNotNull null, it.poster, it.year?.take(4)?.toIntOrNull(),
+                it.rating?.toDoubleOrNull(), it.genres ?: it.genre,
+                if (series) MediaKind.SERIES else MediaKind.MOVIE,
+            )
+        }
+}
+
+private suspend fun anilist(genre: String?, offset: Int): List<CatalogEntry> =
+    app.post("https://graphql.anilist.co", data = mapOf("query" to animeQuery(genre, offset / 30 + 1)))
+        .parsed<AnimeResponse>().data?.page?.media.orEmpty().mapNotNull {
+            CatalogEntry(
+                it.title?.english ?: it.title?.romaji ?: return@mapNotNull null, it.cover?.large,
+                it.year, it.score?.let { score -> score / 10.0 }, it.genres, MediaKind.ANIME,
+            )
+        }
+
 /**
- * Jelajah judul per genre. Hasil pencarian penyedia tidak membawa data genre, jadi daftarnya
- * diambil dari katalog Cinemeta; judul yang dipilih dicari di penyedia yang terpasang.
+ * Bagian filter yang bisa dikerjakan server: satu genre per sumber. Mode OR dengan beberapa genre
+ * memakai satu sumber per genre; sisanya disaring di aplikasi.
+ */
+private fun pagerFor(filter: CatalogFilter): CatalogPager<CatalogEntry> {
+    val wanted = filter.include.toList()
+    val queries: List<String?> = when {
+        wanted.isEmpty() -> listOf(null)
+        filter.matchAll -> wanted.take(1)
+        else -> wanted
+    }
+    val sources = filter.kinds.flatMap { kind ->
+        val known = if (kind == MediaKind.ANIME) animeGenres else catalogGenres
+        queries.mapNotNull { query ->
+            val genre = query?.let { q -> known.firstOrNull { normalizeGenre(it) == normalizeGenre(q) } }
+            if (query != null && genre == null) return@mapNotNull null
+            val source: suspend (Int) -> List<CatalogEntry> = { offset ->
+                if (kind == MediaKind.ANIME) anilist(genre, offset)
+                else cinemeta(kind == MediaKind.SERIES, genre, offset)
+            }
+            source
+        }
+    }
+    return CatalogPager(sources, { "${it.kind}:${it.name.lowercase()}:${it.year}" }, { entry ->
+        filter.matches(entry) && (MainAPI.settingsForProvider.enableAdult || !NsfwGuard.isAdult(null, entry.genres))
+    })
+}
+
+/**
+ * Jelajah judul dengan multi-filter. Hasil pencarian penyedia tidak membawa data genre, jadi
+ * daftarnya diambil dari katalog publik; judul yang dipilih dicari di penyedia yang terpasang.
  */
 fun showGenreBrowser(activity: Activity?, tag: String? = null) {
     if (activity == null) return
@@ -73,14 +129,16 @@ fun showGenreBrowser(activity: Activity?, tag: String? = null) {
         if (genre == null) {
             showToast(activity.getString(R.string.genre_unknown, tag), Toast.LENGTH_LONG)
         }
-        lastGenre = genre ?: "Action"
-        if (lastType != SERIES) lastType = MOVIES
+        lastFilter = CatalogFilter(
+            kinds = (lastFilter.kinds - MediaKind.ANIME).ifEmpty { setOf(MediaKind.MOVIE) },
+            include = setOf(genre ?: "Action"),
+        )
     }
     val density = activity.resources.displayMetrics.density
     fun dp(value: Int) = (value * density).toInt()
     val dialog = Dialog(activity, R.style.DialogFullscreen)
-    val items = mutableListOf<CatalogItem>()
-    var request = 0 // jawaban permintaan lama diabaikan
+    val items = mutableListOf<CatalogEntry>()
+    var pager = pagerFor(lastFilter) // diganti setiap filter berubah; jawaban pager lama diabaikan
     var loading = false
     var ended = false
 
@@ -120,12 +178,13 @@ fun showGenreBrowser(activity: Activity?, tag: String? = null) {
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val item = items[position]
             holder.poster.loadImage(item.poster)
-            holder.title.text = listOfNotNull(item.name, item.year).joinToString(" · ")
+            holder.title.text = listOfNotNull(
+                item.name, item.year, item.rating?.takeIf { it > 0 }?.let { "★ $it" },
+            ).joinToString(" · ")
             holder.itemView.contentDescription = item.name
             holder.itemView.setOnClickListener {
-                val name = item.name ?: return@setOnClickListener
                 dialog.dismiss()
-                QuickSearchFragment.pushSearch(activity, name)
+                QuickSearchFragment.pushSearch(activity, item.name)
             }
         }
     }
@@ -136,7 +195,6 @@ fun showGenreBrowser(activity: Activity?, tag: String? = null) {
             APIHolder.apis.filter { TvType.NSFW in it.supportedTypes }.map { it.name }
         }
         when {
-            !MainAPI.settingsForProvider.enableAdult -> showToast(R.string.genre_adult_disabled, Toast.LENGTH_LONG)
             providers.isEmpty() -> showToast(R.string.genre_adult_none, Toast.LENGTH_LONG)
             else -> {
                 fun open() {
@@ -155,81 +213,182 @@ fun showGenreBrowser(activity: Activity?, tag: String? = null) {
 
     fun load(reset: Boolean) {
         if (reset) {
-            request++
+            pager = pagerFor(lastFilter)
             ended = false
             loading = false
             val count = items.size
             items.clear()
             adapter.notifyItemRangeRemoved(0, count)
         }
-        status.setOnClickListener(null)
-        if (lastType == ADULT) {
-            status.setText(R.string.genre_adult_hint)
-            status.setOnClickListener { searchAdult() }
-            return
-        }
         if (loading || ended) return
         loading = true
-        val mine = request
-        val type = lastType
-        val genre = lastGenre
-        val animeGenre = lastAnimeGenre
-        val count = items.size
+        status.setOnClickListener(null)
         status.setText(R.string.genre_loading)
+        val mine = pager
+        val filter = lastFilter
         activity.ioSafe {
-            val page = try {
-                if (type == ANIME) {
-                    app.post("https://graphql.anilist.co", data = mapOf("query" to animeQuery(animeGenre, count / 30 + 1)))
-                        .parsed<AnimeResponse>().data?.page?.media.orEmpty().map {
-                            CatalogItem(it.title?.english ?: it.title?.romaji, it.cover?.large, it.year?.toString())
-                        }
-                } else {
-                    val kind = if (type == SERIES) "series" else "movie"
-                    val skip = if (count == 0) "" else "&skip=$count"
-                    app.get("https://v3-cinemeta.strem.io/catalog/$kind/top/genre=$genre$skip.json")
-                        .parsed<CatalogPage>().metas.orEmpty()
-                }
-            } catch (e: Exception) {
-                logError(e)
-                null
-            }
+            val result = mine.next()
             main {
-                if (mine != request) return@main
+                if (mine !== pager) return@main
                 loading = false
-                if (page == null) {
-                    status.setText(R.string.genre_error)
-                    status.setOnClickListener { load(false) }
-                    return@main
+                ended = result.status == PageStatus.END
+                if (filter.sort == CatalogSort.DEFAULT) {
+                    val start = items.size
+                    items.addAll(result.items)
+                    adapter.notifyItemRangeInserted(start, result.items.size)
+                } else {
+                    val all = filter.sorted(items + result.items)
+                    items.clear()
+                    items.addAll(all)
+                    adapter.notifyDataSetChanged()
                 }
-                ended = page.isEmpty()
-                val start = items.size
-                items.addAll(page)
-                adapter.notifyItemRangeInserted(start, page.size)
-                status.setText(if (type == ANIME) R.string.genre_source_anime else R.string.genre_source)
+                status.setText(
+                    when {
+                        result.status == PageStatus.ERROR -> R.string.genre_error
+                        result.status == PageStatus.LIMIT -> R.string.filter_more
+                        items.isEmpty() && ended -> R.string.filter_empty
+                        filter.sort != CatalogSort.DEFAULT -> R.string.filter_sorted_note
+                        else -> R.string.genre_source
+                    }
+                )
+                if (result.status == PageStatus.ERROR || result.status == PageStatus.LIMIT) {
+                    status.setOnClickListener { load(false) }
+                }
             }
         }
     }
 
-    fun chipRow(names: List<String>, selected: Int, pick: (Int) -> Unit): View {
-        val group = ChipGroup(activity).apply {
-            isSingleSelection = true
-            isSingleLine = true
-            setPadding(dp(12), 0, dp(12), 0)
+    fun chip(label: String, on: Boolean, checkable: Boolean = true, click: Chip.() -> Unit) =
+        Chip(activity).apply {
+            text = label
+            id = View.generateViewId()
+            isCheckable = checkable
+            isChecked = on
+            setOnClickListener { click() }
         }
-        names.forEachIndexed { index, name ->
-            group.addView(Chip(activity).apply {
-                text = name
-                id = View.generateViewId()
-                isCheckable = true
-                isChecked = index == selected
-                setOnClickListener {
+
+    fun chips(single: Boolean = false) = ChipGroup(activity).apply {
+        isSingleSelection = single
+        setPadding(dp(12), 0, dp(12), 0)
+    }
+
+    val top = FrameLayout(activity)
+
+    /** Panel filter. Perubahan baru berlaku setelah tombol Terapkan. */
+    fun showFilters(done: () -> Unit) {
+        var draft = lastFilter
+        val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        fun heading(text: Int) = content.addView(TextView(activity).apply {
+            setText(text)
+            setPadding(dp(20), dp(12), dp(20), 0)
+        })
+
+        // satu ketukan: sertakan (+), ketukan kedua: kecualikan (−), ketiga: lepas
+        heading(R.string.filter_genres)
+        content.addView(chips().apply {
+            filterGenres.forEach { genre ->
+                fun label() = when (genre) {
+                    in draft.include -> "+ $genre"
+                    in draft.exclude -> "− $genre"
+                    else -> genre
+                }
+                addView(chip(label(), genre in draft.include || genre in draft.exclude) {
+                    draft = when (genre) {
+                        in draft.include -> draft.copy(include = draft.include - genre, exclude = draft.exclude + genre)
+                        in draft.exclude -> draft.copy(exclude = draft.exclude - genre)
+                        else -> draft.copy(include = draft.include + genre)
+                    }
+                    text = label()
+                    isChecked = genre in draft.include || genre in draft.exclude
+                })
+            }
+        })
+        val all = CheckBox(activity).apply {
+            setText(R.string.filter_match_all)
+            isChecked = draft.matchAll
+        }
+        content.addView(all)
+
+        fun number(hint: Int, value: Number?, decimal: Boolean = false) = EditText(activity).apply {
+            setHint(hint)
+            setText(value?.toString().orEmpty())
+            inputType = InputType.TYPE_CLASS_NUMBER or
+                    if (decimal) InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_NUMBER_VARIATION_NORMAL
+            isSingleLine = true
+        }
+        val from = number(R.string.filter_year_from, draft.yearFrom)
+        val to = number(R.string.filter_year_to, draft.yearTo)
+        content.addView(LinearLayout(activity).apply {
+            setPadding(dp(16), 0, dp(16), 0)
+            addView(from, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(to, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        })
+        val rating = number(R.string.filter_rating, draft.minRating, decimal = true)
+        content.addView(rating)
+
+        heading(R.string.filter_sort)
+        val sorts = listOf(
+            R.string.filter_sort_default, R.string.filter_sort_newest,
+            R.string.filter_sort_rating, R.string.filter_sort_title,
+        )
+        content.addView(chips(single = true).apply {
+            CatalogSort.entries.forEachIndexed { index, sort ->
+                addView(chip(activity.getString(sorts[index]), draft.sort == sort) {
                     isChecked = true
-                    pick(index)
+                    draft = draft.copy(sort = sort)
+                })
+            }
+        })
+        val incomplete = CheckBox(activity).apply {
+            setText(R.string.filter_incomplete)
+            isChecked = draft.showIncomplete
+        }
+        content.addView(incomplete)
+
+        AlertDialog.Builder(activity, R.style.AlertDialogCustom)
+            .setView(ScrollView(activity).apply { addView(content) })
+            .setPositiveButton(R.string.filter_apply) { _, _ ->
+                lastFilter = draft.copy(
+                    matchAll = all.isChecked,
+                    yearFrom = from.text.toString().toIntOrNull(),
+                    yearTo = to.text.toString().toIntOrNull(),
+                    minRating = rating.text.toString().toDoubleOrNull()?.coerceIn(0.0, 10.0),
+                    showIncomplete = incomplete.isChecked,
+                )
+                done()
+                load(reset = true)
+            }
+            .setNeutralButton(R.string.filter_reset) { _, _ ->
+                lastFilter = CatalogFilter(kinds = lastFilter.kinds)
+                done()
+                load(reset = true)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    fun showTop() {
+        top.removeAllViews()
+        val group = chips().apply { isSingleLine = true }
+        val names = listOf(R.string.genre_movies, R.string.genre_series, R.string.genre_anime)
+        MediaKind.entries.forEachIndexed { index, kind ->
+            group.addView(chip(activity.getString(names[index]), kind in lastFilter.kinds) {
+                val kinds = lastFilter.kinds.let { if (kind in it) it - kind else it + kind }
+                if (kinds.isEmpty()) {
+                    isChecked = true // minimal satu jenis
+                } else {
+                    lastFilter = lastFilter.copy(kinds = kinds)
                     load(reset = true)
                 }
             })
         }
-        return HorizontalScrollView(activity).apply { addView(group) }
+        val count = lastFilter.activeCount
+        val label = activity.getString(R.string.filter_title) + if (count > 0) " ($count)" else ""
+        group.addView(chip(label, count > 0, checkable = false) { showFilters(::showTop) })
+        if (MainAPI.settingsForProvider.enableAdult) {
+            group.addView(chip("18+", false, checkable = false) { searchAdult() })
+        }
+        top.addView(HorizontalScrollView(activity).apply { addView(group) })
     }
 
     val columns = (activity.resources.displayMetrics.widthPixels / dp(120)).coerceIn(3, 8)
@@ -245,29 +404,12 @@ fun showGenreBrowser(activity: Activity?, tag: String? = null) {
             }
         })
     }
-    val types = listOf(
-        activity.getString(R.string.genre_movies), activity.getString(R.string.genre_series),
-        activity.getString(R.string.genre_anime), "18+",
-    )
-    val genres = FrameLayout(activity)
-    fun showGenres() {
-        genres.removeAllViews()
-        when (lastType) {
-            ANIME -> genres.addView(chipRow(animeGenres, animeGenres.indexOf(lastAnimeGenre)) { lastAnimeGenre = animeGenres[it] })
-            ADULT -> Unit
-            else -> genres.addView(chipRow(catalogGenres, catalogGenres.indexOf(lastGenre)) { lastGenre = catalogGenres[it] })
-        }
-    }
-    showGenres()
+    showTop()
     dialog.setContentView(LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         fitsSystemWindows = true
         setBackgroundColor(0xFF0B0B0F.toInt())
-        addView(chipRow(types, lastType) {
-            lastType = it
-            showGenres()
-        })
-        addView(genres)
+        addView(top)
         addView(status)
         addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     })

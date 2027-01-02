@@ -60,6 +60,8 @@ object Glass {
         private set
     var darkTheme = true
         private set
+    var background = Color.BLACK
+        private set
     var quality = GlassQuality.PERFORMANCE
         private set
     var detectedQuality = GlassQuality.PERFORMANCE
@@ -85,9 +87,8 @@ object Glass {
         density = activity.resources.displayMetrics.density
         accent = activity.colorFromAttribute(R.attr.colorPrimary)
         surface = activity.colorFromAttribute(R.attr.boxItemBackground)
-        darkTheme = ColorUtils.calculateLuminance(
-            activity.colorFromAttribute(R.attr.primaryBlackBackground)
-        ) < 0.5
+        background = activity.colorFromAttribute(R.attr.primaryBlackBackground)
+        darkTheme = ColorUtils.calculateLuminance(background) < 0.5
         detectedQuality = detect(activity)
         quality = chosenQuality()
         cache.clear()
@@ -151,6 +152,7 @@ open class GlassDrawable(
     var fixedRadius: Float? = null
     var backdrop: Backdrop? = null
     var windowBlurred = false
+    var minAlpha = 0f // batas bawah supaya teks di atas kaca tanpa blur tetap terbaca
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
@@ -201,6 +203,7 @@ open class GlassDrawable(
         var alpha = 0.12f + style[GlassParam.OPACITY] / 100f * 0.86f
         val floating = part == GlassPart.DIALOG || part == GlassPart.SHEET || part == GlassPart.MENU
         if (floating && !windowBlurred) alpha = alpha.coerceAtLeast(0.9f)
+        alpha = alpha.coerceAtLeast(minAlpha)
         // tanpa blur (kualitas Performa / Android lama), teks di balik tab bar harus tertutup
         val unblurred = backdrop == null || Glass.quality == GlassQuality.PERFORMANCE
         if (part == GlassPart.TAB_BAR && unblurred) alpha = alpha.coerceAtLeast(0.95f)
@@ -336,6 +339,11 @@ class GlassSheetDrawable : GlassDrawable(GlassPart.SHEET, topOnly = true)
 class GlassMenuDrawable : GlassDrawable(GlassPart.MENU)
 class GlassPlayerPanelDrawable : GlassDrawable(GlassPart.PLAYER)
 class GlassPlayerCircleDrawable : GlassDrawable(GlassPart.PLAYER, oval = true)
+class GlassSearchDrawable : GlassDrawable(GlassPart.TOP_BAR) {
+    init {
+        fixedRadius = 20 * Glass.density
+    }
+}
 
 /**
  * Wadah isi layar yang gambarnya direkam ke RenderNode, supaya bisa dipakai lagi
@@ -399,6 +407,8 @@ class Backdrop(private val source: BackdropSource, private val owner: View) {
         source.getLocationInWindow(from)
         owner.getLocationInWindow(to)
         val recording = node.beginRecording()
+        // harus buram penuh, kalau tidak teks asli di bawah kaca tetap tajam
+        recording.drawColor(Glass.background)
         recording.translate((from[0] - to[0]).toFloat(), (from[1] - to[1]).toFloat())
         recording.drawRenderNode(source.content)
         node.endRecording()

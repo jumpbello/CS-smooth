@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_genre">Jelajah genre</string>
+    <string name="genre_movies">Film</string>
+    <string name="genre_series">Serial</string>
+    <string name="genre_anime">Anime</string>
+    <string name="genre_adult_none">Belum ada ekstensi NSFW terpasang.</string>
+    <string name="genre_adult_confirm">Apakah kamu berusia 18 tahun atau lebih?</string>
+    <string name="genre_loading">Memuat…</string>
+    <string name="genre_error">Katalog gagal dimuat. Ketuk untuk coba lagi.</string>
+    <string name="genre_unknown">Tidak ada genre katalog untuk “%1$s”. Menampilkan Action.</string>
+    <string name="genre_source">Katalog: Cinemeta dan AniList. Ketuk judul untuk mencarinya di penyedia.</string>
+    <string name="filter_title">Filter</string>
+    <string name="filter_genres">Genre (ketuk: sertakan +, ketuk lagi: kecualikan −)</string>
+    <string name="filter_match_all">Harus cocok semua genre yang disertakan</string>
+    <string name="filter_year_from">Dari tahun</string>
+    <string name="filter_year_to">Sampai tahun</string>
+    <string name="filter_rating">Rating minimum (0–10)</string>
+    <string name="filter_sort">Urutkan</string>
+    <string name="filter_sort_default">Populer</string>
+    <string name="filter_sort_newest">Terbaru</string>
+    <string name="filter_sort_rating">Rating</string>
+    <string name="filter_sort_title">A–Z</string>
+    <string name="filter_incomplete">Tampilkan judul dengan data tidak lengkap</string>
+    <string name="filter_apply">Terapkan</string>
+    <string name="filter_reset">Reset</string>
+    <string name="filter_more">Muat lagi</string>
+    <string name="filter_empty">Tidak ada judul yang cocok.</string>
+    <string name="filter_sorted_note">Urutan hanya berlaku untuk judul yang sudah dimuat.</string>
+</resources>

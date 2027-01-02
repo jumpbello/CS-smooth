@@ -14,9 +14,10 @@ val animeGenres = listOf(
 )
 
 /** Katalog anime publik; judul dewasa disaring di permintaannya. [genre] harus dari [animeGenres]. */
-fun animeQuery(genre: String, page: Int) =
-    "query{Page(page:$page,perPage:30){media(type:ANIME,genre:\"$genre\",isAdult:false," +
-            "genre_not_in:[\"Ecchi\",\"Hentai\"],sort:POPULARITY_DESC){title{romaji english}coverImage{large}seasonYear}}}"
+fun animeQuery(genre: String?, page: Int) =
+    "query{Page(page:$page,perPage:30){media(type:ANIME,${genre?.let { "genre:\"$it\"," }.orEmpty()}isAdult:false," +
+            "genre_not_in:[\"Ecchi\",\"Hentai\"],sort:POPULARITY_DESC){title{romaji english}coverImage{large}" +
+            "seasonYear genres averageScore}}}"
 
 private val genreAliases = mapOf(
     "aksi" to "Action", "petualangan" to "Adventure", "animasi" to "Animation", "anime" to "Animation",

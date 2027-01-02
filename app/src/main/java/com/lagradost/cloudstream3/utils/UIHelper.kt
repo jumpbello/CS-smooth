@@ -125,6 +125,7 @@ object UIHelper {
                 style
             )
             chip.setChipDrawable(chipDrawable)
+            com.lagradost.cloudstream3.ui.glass.GlassStyler.style(chip)
             chip.text = tag
             chip.isChecked = false
             chip.isCheckable = false

@@ -1,0 +1,133 @@
+package com.lagradost.cloudstream3.ui.search
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+enum class MediaKind { MOVIE, SERIES, ANIME }
+
+enum class CatalogSort { DEFAULT, NEWEST, RATING, TITLE }
+
+data class CatalogEntry(
+    val name: String,
+    val poster: String?,
+    val year: Int?,
+    val rating: Double?, // skala 0-10
+    val genres: List<String>?,
+    val kind: MediaKind,
+)
+
+fun normalizeGenre(genre: String) = (catalogGenre(genre) ?: genre.trim()).lowercase()
+
+data class CatalogFilter(
+    val kinds: Set<MediaKind> = setOf(MediaKind.MOVIE),
+    val include: Set<String> = emptySet(),
+    val matchAll: Boolean = false,
+    val exclude: Set<String> = emptySet(),
+    val yearFrom: Int? = null,
+    val yearTo: Int? = null,
+    val minRating: Double? = null,
+    val sort: CatalogSort = CatalogSort.DEFAULT,
+    val showIncomplete: Boolean = false,
+) {
+    val activeCount: Int
+        get() = listOf(
+            include.isNotEmpty(), exclude.isNotEmpty(), yearFrom != null || yearTo != null,
+            minRating != null, sort != CatalogSort.DEFAULT,
+        ).count { it }
+
+    fun matches(entry: CatalogEntry): Boolean {
+        if (kinds.isNotEmpty() && entry.kind !in kinds) return false
+        if (include.isNotEmpty() || exclude.isNotEmpty()) {
+            val own = entry.genres.orEmpty().map(::normalizeGenre).toSet()
+            if (own.isEmpty()) {
+                if (!showIncomplete) return false
+            } else {
+                if (exclude.any { normalizeGenre(it) in own }) return false
+                val wanted = include.map(::normalizeGenre)
+                if (wanted.isNotEmpty() && !(if (matchAll) own.containsAll(wanted) else wanted.any { it in own })) {
+                    return false
+                }
+            }
+        }
+        if (yearFrom != null || yearTo != null) {
+            val year = entry.year
+            if (year == null) {
+                if (!showIncomplete) return false
+            } else if (year < (yearFrom ?: year) || year > (yearTo ?: year)) return false
+        }
+        if (minRating != null) {
+            val rating = entry.rating
+            if (rating == null) {
+                if (!showIncomplete) return false
+            } else if (rating < minRating) return false
+        }
+        return true
+    }
+
+    /** Hanya mengurutkan yang sudah dimuat. Nilai yang tidak diketahui ditaruh di akhir. */
+    fun sorted(entries: List<CatalogEntry>): List<CatalogEntry> = when (sort) {
+        CatalogSort.DEFAULT -> entries
+        CatalogSort.NEWEST -> entries.sortedByDescending { it.year ?: Int.MIN_VALUE }
+        CatalogSort.RATING -> entries.sortedByDescending { it.rating ?: -1.0 }
+        CatalogSort.TITLE -> entries.sortedBy { it.name.lowercase() }
+    }
+}
+
+enum class PageStatus { MORE, END, LIMIT, ERROR }
+
+class PageResult<T>(val items: List<T>, val status: PageStatus)
+
+/**
+ * Mengisi satu halaman layar dari beberapa sumber. [sources] menerima jumlah item mentah yang
+ * sudah diambil dari sumber itu. Ganti filter = buat pager baru, hasil pager lama diabaikan.
+ */
+class CatalogPager<T>(
+    private val sources: List<suspend (offset: Int) -> List<T>>,
+    private val key: (T) -> String,
+    private val accept: (T) -> Boolean,
+    private val pageSize: Int = 20,
+    private val maxFetches: Int = 5,
+) {
+    private val offsets = IntArray(sources.size)
+    private val done = BooleanArray(sources.size)
+    private val seen = HashSet<String>()
+    private val buffer = ArrayDeque<T>()
+    private var turn = 0
+    private val mutex = Mutex()
+
+    suspend fun next(): PageResult<T> = mutex.withLock {
+        var fetches = 0
+        var failed = false
+        while (buffer.size < pageSize && fetches < maxFetches && !done.all { it }) {
+            while (done[turn % sources.size]) turn++
+            val index = turn % sources.size
+            fetches++
+            val page = try {
+                sources[index](offsets[index])
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed = true
+                break
+            }
+            turn++
+            offsets[index] += page.size
+            var fresh = false
+            for (item in page) {
+                if (!seen.add(key(item))) continue
+                fresh = true
+                if (accept(item)) buffer.addLast(item)
+            }
+            if (!fresh) done[index] = true // kosong atau halaman berulang
+        }
+        val items = List(minOf(pageSize, buffer.size)) { buffer.removeFirst() }
+        val status = when {
+            failed -> PageStatus.ERROR
+            buffer.isEmpty() && done.all { it } -> PageStatus.END
+            items.size < pageSize && fetches >= maxFetches -> PageStatus.LIMIT
+            else -> PageStatus.MORE
+        }
+        PageResult(items, status)
+    }
+}

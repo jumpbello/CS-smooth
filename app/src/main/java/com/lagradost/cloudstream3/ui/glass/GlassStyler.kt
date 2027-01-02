@@ -4,17 +4,24 @@ import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.animation.StateListAnimator
 import android.app.Dialog
+import android.content.res.ColorStateList
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.os.Build
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.widget.ScrollView
 import androidx.cardview.widget.CardView
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.children
@@ -24,6 +31,7 @@ import androidx.fragment.app.FragmentManager
 import androidx.preference.PreferenceFragmentCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.chip.Chip
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.lagradost.cloudstream3.R
@@ -36,6 +44,22 @@ object GlassStyler : FragmentManager.FragmentLifecycleCallbacks() {
     ) {
         if (f is PreferenceFragmentCompat) f.listView?.addItemDecoration(GlassPanelDecoration())
         style(v)
+        if (!f.javaClass.simpleName.contains("Player")) ambient(v)
+    }
+
+    /** Latar polos diberi gradasi halus supaya kacanya terlihat. Tema "Amoled" murni dibiarkan. */
+    private fun ambient(view: View) {
+        val color = (view.background as? ColorDrawable)?.color ?: return
+        val theme = Glass.text(view.context.getString(R.string.app_theme_key), "AmoledLight")
+        if (theme == "Amoled" || !Glass.style(GlassPart.GLOBAL).enabled) return
+        view.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                ColorUtils.blendARGB(color, Glass.accent, 0.16f),
+                color,
+                ColorUtils.blendARGB(color, Glass.accent, 0.07f),
+            ),
+        )
     }
 
     /** Aman dipanggil berulang, mis. setelah pengaturan kaca diubah. */
@@ -47,7 +71,12 @@ object GlassStyler : FragmentManager.FragmentLifecycleCallbacks() {
             is ScrollView, is NestedScrollView -> FloatingTabBar.current?.watch(view)
             // layar Compose menggulir di dalam, jadi wadahnya yang diberi ruang
             is AbstractComposeView -> FloatingTabBar.current?.watch(view)
-            is FloatingActionButton, is ExtendedFloatingActionButton -> FloatingTabBar.current?.watch(view)
+            is ExtendedFloatingActionButton -> {
+                button(view)
+                FloatingTabBar.current?.watch(view)
+            }
+            is FloatingActionButton -> FloatingTabBar.current?.watch(view)
+            is Chip -> chip(view)
         }
         if (view is ViewGroup) view.children.forEach(::style)
     }
@@ -65,6 +94,40 @@ object GlassStyler : FragmentManager.FragmentLifecycleCallbacks() {
             view.setTag(R.id.glass_original, null)
         }
         view.invalidate()
+    }
+
+    // Tombol melayang ada di dalam sumber backdrop, jadi tanpa blur: kaca tembus saja.
+    private fun button(button: ExtendedFloatingActionButton) {
+        if (button.getTag(R.id.glass_original) != null || !Glass.style(GlassPart.CARD).enabled) return
+        button.setTag(R.id.glass_original, true)
+        button.background = GlassDrawable(GlassPart.CARD).also {
+            it.fixedRadius = 28 * Glass.density
+            it.minAlpha = 0.72f
+        }
+        button.backgroundTintList = null
+        val ripple = TypedValue()
+        button.context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)
+        button.foreground = ContextCompat.getDrawable(button.context, ripple.resourceId)
+        button.outlineProvider = ViewOutlineProvider.BACKGROUND
+        button.elevation = 6 * Glass.density
+        if (pressEnabled()) button.stateListAnimator = pressAnimator()
+    }
+
+    private fun chip(chip: Chip) {
+        if (chip.getTag(R.id.glass_original) != null || !Glass.style(GlassPart.CARD).enabled) return
+        chip.setTag(R.id.glass_original, true)
+        val colors = chip.chipBackgroundColor ?: return
+        if (Color.alpha(colors.defaultColor) == 0) return // chip transparan tetap transparan
+        val checked = intArrayOf(android.R.attr.state_checked)
+        chip.chipBackgroundColor = ColorStateList(
+            arrayOf(checked, intArrayOf()),
+            intArrayOf(
+                ColorUtils.setAlphaComponent(colors.getColorForState(checked, colors.defaultColor), 0xD9),
+                ColorUtils.setAlphaComponent(colors.defaultColor, 0x99),
+            ),
+        )
+        chip.chipStrokeWidth = Glass.density
+        chip.chipStrokeColor = ColorStateList.valueOf(0x40FFFFFF)
     }
 
     private fun card(card: CardView) {
