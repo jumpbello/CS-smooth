@@ -18,8 +18,16 @@ class SmoothSyncVideoRenderer(builder: MediaCodecVideoRenderer.Builder) : MediaC
     @Volatile
     var aheadUs = 0L
 
+    private var speed = 1f
+
+    override fun setPlaybackSpeed(currentPlaybackSpeed: Float, targetPlaybackSpeed: Float) {
+        speed = currentPlaybackSpeed
+        super.setPlaybackSpeed(currentPlaybackSpeed, targetPlaybackSpeed)
+    }
+
+    // aheadUs adalah waktu nyata; posisi pemutar berjalan dalam waktu media
     override fun render(positionUs: Long, elapsedRealtimeUs: Long) =
-        super.render(positionUs + aheadUs, elapsedRealtimeUs)
+        super.render(positionUs + (aheadUs * speed).toLong(), elapsedRealtimeUs)
 
     override fun getMediaFormat(
         format: Format,

@@ -263,6 +263,8 @@ class PlayerStats(private val host: () -> PlayerView?, private val smooth: Smoot
             } else {
                 line("Smooth Motion: nonaktif · sinkron A/V: diatur ExoPlayer")
             }
+            line(smooth.status)
+            line("Panas ${readEnvironment(context).thermal} · ${DeviceBenchmark.summary(context)}")
             line("Video ${video?.width ?: 0}x${video?.height ?: 0} ${codec(video)} ${rate(video?.bitrate)}")
             line("Audio ${codec(audio)} ${audio?.sampleRate?.takeIf { it > 0 } ?: "?"} Hz " +
                     "${audio?.channelCount?.takeIf { it > 0 } ?: "?"}ch ${rate(audio?.bitrate)}")

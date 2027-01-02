@@ -37,6 +37,14 @@
     <string name="diagnostic_copy">Copy</string>
     <string name="diagnostic_share">Share</string>
     <string name="diagnostic_clear">Clear</string>
+    <string name="smooth_auto_adjust">Adjust quality automatically</string>
+    <string name="smooth_auto_adjust_desc">Steps down when the device cannot keep up, back up when it can.</string>
+    <string name="smooth_thermal">Thermal protection</string>
+    <string name="smooth_thermal_desc">Lower quality or pause interpolation when the device gets hot (Android 10+).</string>
+    <string name="smooth_battery">Battery optimization</string>
+    <string name="smooth_battery_desc">Use Lite while battery saver is on.</string>
+    <string name="smooth_capability">Device capability</string>
+    <string name="smooth_motion_too_slow">This device is too slow for Auto. Normal playback; you can still pick Lite.</string>
     <string name="video_effects">Effects</string>
     <string name="video_effects_title">Video effects</string>
     <string name="filter_original">Original</string>
@@ -55,20 +63,21 @@
     <string name="filter_sharpness">Sharpness</string>
     <string-array name="smooth_motion_mode_short">
         <item>Auto</item>
-        <item>Performance</item>
+        <item>Lite</item>
         <item>Balanced</item>
         <item>Quality</item>
         <item>Custom</item>
     </string-array>
     <string-array name="smooth_motion_fps_short">
+        <item>48</item>
         <item>60</item>
         <item>90</item>
         <item>120</item>
         <item>Screen</item>
     </string-array>
     <string-array name="smooth_motion_mode_names">
-        <item>Auto: lowers load by itself (recommended)</item>
-        <item>Performance: 960p, coolest</item>
+        <item>Auto: chosen from a device test (recommended)</item>
+        <item>Lite: 960p, coolest</item>
         <item>Balanced: 1280p</item>
         <item>Quality: 1920p, needs a fast GPU</item>
         <item>Custom: use the two settings below</item>
@@ -81,12 +90,14 @@
         <item>custom</item>
     </string-array>
     <string-array name="smooth_motion_fps_names">
+        <item>48 fps: lighter</item>
         <item>60 fps: recommended</item>
         <item>90 fps: needs a 90/120 Hz screen</item>
         <item>120 fps: heaviest</item>
         <item>Follow the screen refresh rate</item>
     </string-array>
     <string-array name="smooth_motion_fps_values" translatable="false">
+        <item>48</item>
         <item>60</item>
         <item>90</item>
         <item>120</item>

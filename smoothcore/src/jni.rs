@@ -27,8 +27,8 @@ fn log_error(msg: &str) {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_lagradost_cloudstream3_ui_player_smooth_SmoothNative_create(_e: Env, _c: Class, w: i32, h: i32, quality: i32) -> i64 {
-    match unsafe { Engine::new(w, h, true, quality) } {
+pub extern "system" fn Java_com_lagradost_cloudstream3_ui_player_smooth_SmoothNative_create(_e: Env, _c: Class, w: i32, h: i32, quality: i32, external: u8) -> i64 {
+    match unsafe { Engine::new(w, h, external != 0, quality) } {
         Ok(engine) => Box::into_raw(Box::new(Session { engine, clock: FrameClock::default() })) as i64,
         Err(e) => {
             log_error(&e);

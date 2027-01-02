@@ -79,7 +79,19 @@ panel() { # $1 = tombol pemutar, $2 = isi panel yang diketuk, $3 = nama gambar p
     [ -n "$3" ] && shot "$3"
     adb shell input keyevent KEYCODE_BACK; sleep 3
 }
-panel "Smooth Motion" "=Smooth Motion" p1b
+panel "Smooth Motion" "=Smooth Motion"           # mode Auto: benchmark jalan dulu
+resume 25                                       # tunggu benchmark
+control tap "Smooth Motion"
+press "=Balanced"                               # kunci tingkat supaya angka bisa dibandingkan
+for attempt in 1 2 3 4; do                      # panelnya di kanan layar; gulir di situ
+    dump
+    xy=$(python3 ci/find.py "=Adjust quality automatically" ui.xml)
+    [ -n "$xy" ] && break
+    adb shell input swipe 1600 900 1600 300 300; sleep 3
+done
+if [ -n "$xy" ]; then adb shell input tap $xy; sleep 3; else missing "Adjust quality"; fi
+shot p1b
+adb shell input keyevent KEYCODE_BACK; sleep 3
 resume 14; mark "2 smooth aktif"; shot p2
 control hold "Smooth Motion"          # Stats for Nerds
 resume 10; mark "3 stats"; shot p3
@@ -90,6 +102,8 @@ panel "Effects" "=B&W" p3b            # efek saja, tanpa interpolasi
 resume 8; mark "4 efek saja"; shot p4
 panel "Effects" "=Original"
 panel "Smooth Motion" "=Smooth Motion"  # nyalakan lagi
+resume 2; adb shell input keyevent KEYCODE_MEDIA_FAST_FORWARD; adb shell input keyevent KEYCODE_MEDIA_FAST_FORWARD
+sleep 8; mark "4b sesudah lompat"; shot p4b
 adb shell input keyevent KEYCODE_HOME; sleep 4
 play; sleep 4
 resume 12; mark "5 kembali dari home"; shot p5
@@ -160,6 +174,14 @@ grep -E "AndroidRuntime|Fatal signal|FATAL|DEBUG   :|ExoPlayerImplInternal|Media
 
 if grep -qE "FATAL EXCEPTION|Fatal signal" logcat.txt || [ -z "$alive" ]; then
     echo "aplikasi crash" | bash ci/annotate.sh error uji
+    exit 1
+fi
+if ! grep -qE "SmoothMotion.*benchmark tier=" logcat.txt; then
+    echo "benchmark tidak selesai" | bash ci/annotate.sh error uji
+    exit 1
+fi
+if ! sed -n '/4b sesudah lompat/,$p' logcat.txt | grep -qE "SmoothMotion.*stats source=2[2-5] "; then
+    echo "Smooth Motion tidak pulih setelah lompat" | bash ci/annotate.sh error uji
     exit 1
 fi
 if ! grep -qE "SmoothMotion.*stats source=2[2-5] " logcat.txt; then

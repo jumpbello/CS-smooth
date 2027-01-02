@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream3.ui.settings
 
 import android.text.format.Formatter.formatShortFileSize
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,6 +15,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.preference.PreferenceManager
+import com.lagradost.cloudstream3.ui.player.smooth.DeviceBenchmark
 import com.lagradost.cloudstream3.ui.player.smooth.showDiagnosticDialog
 import com.lagradost.cloudstream3.CommonActivity.activity
 import com.lagradost.cloudstream3.R
@@ -428,6 +430,7 @@ object SettingsPlayerScreen : SearchableSettings {
         val on by enabled.collectAsState()
         val custom = mode.collectAsState().value == "custom"
         val icon = painterResource(R.drawable.ic_smooth_motion)
+        var capability by remember { mutableStateOf(DeviceBenchmark.summary(context)) }
 
         @Composable
         fun list(key: Int, default: String, title: Int, values: Int, names: Int) =
@@ -486,6 +489,37 @@ object SettingsPlayerScreen : SearchableSettings {
                 subtitle = stringResource(R.string.smooth_motion_compare_desc),
                 icon = icon,
                 enabled = on,
+            ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = store.getBoolean("smooth_auto_adjust", true),
+                title = stringResource(R.string.smooth_auto_adjust),
+                subtitle = stringResource(R.string.smooth_auto_adjust_desc),
+                icon = icon,
+                enabled = on,
+            ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = store.getBoolean("smooth_thermal", true),
+                title = stringResource(R.string.smooth_thermal),
+                subtitle = stringResource(R.string.smooth_thermal_desc),
+                icon = icon,
+                enabled = on,
+            ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = store.getBoolean("smooth_battery", true),
+                title = stringResource(R.string.smooth_battery),
+                subtitle = stringResource(R.string.smooth_battery_desc),
+                icon = icon,
+                enabled = on,
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(R.string.smooth_capability),
+                subtitle = capability,
+                icon = icon,
+                onClick = {
+                    capability = "…"
+                    DeviceBenchmark.run(context) { capability = DeviceBenchmark.summary(context) }
+                    Unit
+                },
             ),
         )
 

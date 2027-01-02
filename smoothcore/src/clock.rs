@@ -28,6 +28,14 @@ impl FrameClock {
         };
         if jumped {
             self.history.clear();
+        } else if self.history.len() > 4 {
+            // Video frame rate berubah-ubah: jarak yang jauh beda (di luar pola 3:2)
+            // langsung dipakai, jangan dirata-rata dengan jarak lama.
+            let last = self.history[self.history.len() - 1];
+            if (pts - last - self.interval).abs() > self.interval / 3 {
+                self.history.clear();
+                self.history.push_back(last);
+            }
         }
         self.history.push_back(pts);
         if self.history.len() > 25 {
@@ -107,6 +115,17 @@ mod tests {
         assert!(!c.on_frame(33_000_000, 33_001_000));
         assert!(c.on_frame(10_000_000_000, 66_000_000));
         assert_eq!(c.phase(5_000_000_000), 1.0);
+    }
+
+    #[test]
+    fn follows_variable_frame_rate() {
+        let mut c = FrameClock::default();
+        for i in 0..30 {
+            c.on_frame(i * 41_666_667, i * 41_666_667);
+        }
+        let from = 29 * 41_666_667;
+        assert!(!c.on_frame(from + 16_666_667, from + 16_666_667));
+        assert!((c.interval_ns() - 16_666_667).abs() < 100_000, "{}", c.interval_ns());
     }
 
     #[test]

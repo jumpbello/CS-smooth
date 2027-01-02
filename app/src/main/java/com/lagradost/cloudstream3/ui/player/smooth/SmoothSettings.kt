@@ -14,7 +14,7 @@ data class SmoothConfig(
     val strength: Float = 1f,     // intensitas gerak 0..1
     val compare: Boolean = false, // kiri asli, kanan halus
     val offsetMs: Int = 0,        // koreksi sinkron; positif = video ditunda
-    val adaptive: Boolean = true,
+    val auto: Boolean = true,       // mode Auto: tingkat ditentukan hasil benchmark
     val interpolate: Boolean = true, // false = hanya efek video
     val filter: VideoFilter = VideoFilter(),
 )
@@ -88,6 +88,10 @@ object SmoothSettings {
         }
     }
 
+    fun autoAdjust(context: Context) = prefs(context).getBoolean("smooth_auto_adjust", true)
+    fun thermalProtection(context: Context) = prefs(context).getBoolean("smooth_thermal", true)
+    fun batteryOptimization(context: Context) = prefs(context).getBoolean("smooth_battery", true)
+
     fun load(context: Context): SmoothConfig {
         val prefs = prefs(context)
         fun number(key: Int, default: Int) =
@@ -107,7 +111,7 @@ object SmoothSettings {
         // Efek saja: tidak perlu cari gerak, jadi diproses di resolusi penuh.
         if (!isEnabled(context)) {
             return SmoothConfig(
-                maxSide = 1920, quality = 0, adaptive = false, interpolate = false, filter = filter,
+                maxSide = 1920, quality = 0, auto = false, interpolate = false, filter = filter,
             )
         }
         return SmoothConfig(
@@ -120,7 +124,7 @@ object SmoothSettings {
             ) / 100f,
             compare = prefs.getBoolean(context.getString(R.string.smooth_motion_compare_key), false),
             offsetMs = prefs.getInt(context.getString(R.string.smooth_motion_offset_key), 0),
-            adaptive = mode == null || mode == "auto",
+            auto = mode == null || mode == "auto",
         )
     }
 

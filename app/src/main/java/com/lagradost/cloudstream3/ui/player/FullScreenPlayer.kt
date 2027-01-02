@@ -1665,7 +1665,7 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             showToast(R.string.smooth_motion_unsupported, Toast.LENGTH_LONG)
             return
         }
-        showPlayerPanel(activity, effects) {
+        showPlayerPanel(activity, effects, { playerHostView?.smoothMotion?.status.orEmpty() }) {
             updateSmoothButton()
             playerHostView?.smoothMotion?.apply()
             playerHostView?.playerStats?.apply()

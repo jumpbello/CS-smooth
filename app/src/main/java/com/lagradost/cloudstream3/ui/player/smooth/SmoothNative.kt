@@ -14,7 +14,7 @@ object SmoothNative {
     }
 
     @JvmStatic
-    external fun create(width: Int, height: Int, quality: Int): Long
+    external fun create(width: Int, height: Int, quality: Int, external: Boolean): Long
 
     @JvmStatic
     external fun destroy(handle: Long)

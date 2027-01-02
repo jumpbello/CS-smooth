@@ -26,7 +26,7 @@ import com.lagradost.cloudstream3.R
  * Panel samping di dalam pemutar. Semua perubahan langsung diterapkan lewat [onChange],
  * dan video tetap terlihat di sebelahnya.
  */
-fun showPlayerPanel(activity: Activity, effects: Boolean, onChange: () -> Unit) {
+fun showPlayerPanel(activity: Activity, effects: Boolean, status: () -> String = { "" }, onChange: () -> Unit) {
     val prefs = PreferenceManager.getDefaultSharedPreferences(activity)
     val density = activity.resources.displayMetrics.density
     fun dp(value: Int) = (value * density).toInt()
@@ -108,6 +108,12 @@ fun showPlayerPanel(activity: Activity, effects: Boolean, onChange: () -> Unit) 
             R.string.stats_for_nerds, boolean(R.string.stats_for_nerds_key),
             setBoolean(R.string.stats_for_nerds_key),
         )
+        fun option(title: Int, key: String) =
+            switch(title, prefs.getBoolean(key, true)) { prefs.edit { putBoolean(key, it) } }
+        option(R.string.smooth_auto_adjust, "smooth_auto_adjust")
+        option(R.string.smooth_thermal, "smooth_thermal")
+        option(R.string.smooth_battery, "smooth_battery")
+        label("${status()}\n${DeviceBenchmark.summary(activity)}", 12f)
     } else {
         label(activity.getString(R.string.video_effects_title), 18f)
         var filter = SmoothSettings.filter(activity)

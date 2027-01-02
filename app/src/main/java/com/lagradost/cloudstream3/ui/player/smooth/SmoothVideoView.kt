@@ -82,7 +82,10 @@ class SmoothVideoView(
     private var running = false
     private var released = false
     private var lastVsyncNs = 0L
-    private var lastRequestNs = 0L
+    private val pacer = FramePacer()
+
+    /** false untuk decoder software: ia tidak bisa melepas frame lebih awal. */
+    @Volatile var compensate = true
 
     init {
         setEGLContextClientVersion(3)
@@ -137,6 +140,7 @@ class SmoothVideoView(
     private fun start() {
         if (running) return
         running = true
+        lastVsyncNs = 0L
         Choreographer.getInstance().postFrameCallback(this)
     }
 
@@ -161,14 +165,12 @@ class SmoothVideoView(
         if (lastVsyncNs != 0L && delta in 4_000_000L..40_000_000L) periodNs = (periodNs * 7 + delta) / 8
         lastVsyncNs = frameTimeNanos
         vsyncNs = frameTimeNanos
-        // Gambar hanya saat video berjalan, dan tidak lebih sering dari target
-        // (layar 120Hz dengan target 60 cukup tiap dua vsync).
-        val playing = pending.get() > 0 || frameTimeNanos - arrivalNs < 500_000_000L
-        val target = effectiveFps().coerceAtLeast(1)
-        if (playing && frameTimeNanos - lastRequestNs >= 1_000_000_000L / target - periodNs / 2) {
-            lastRequestNs = frameTimeNanos
-            requestRender()
+        // Saat dijeda tidak perlu bangun tiap vsync; frame baru menyalakannya lagi.
+        if (pending.get() == 0 && frameTimeNanos - arrivalNs > 1_000_000_000L) {
+            running = false
+            return
         }
+        if (pacer.due(frameTimeNanos, periodNs, effectiveFps())) requestRender()
         Choreographer.getInstance().postFrameCallback(this)
     }
 
@@ -219,6 +221,7 @@ class SmoothVideoView(
         texture.setOnFrameAvailableListener {
             arrivalNs = System.nanoTime()
             pending.incrementAndGet()
+            if (!running) post { if (!released && isAttachedToWindow) start() }
         }
         surfaceTexture = texture
         val surface = Surface(texture)
@@ -247,7 +250,8 @@ class SmoothVideoView(
         // suara. Geser sinkron dari pengguna ikut di sana, bukan dengan menumpuk antrean.
         val vsync = vsyncNs
         val lookahead = 2 * periodNs
-        val hold = (lookahead + intervalNs - 40_000_000L).coerceIn(0L, 40_000_000L) + extraDelayNs
+        val hold = if (!compensate) 0L
+        else (lookahead + intervalNs - 40_000_000L).coerceIn(0L, 40_000_000L) + extraDelayNs
         val content = vsync + lookahead - hold
 
         // Frame dibiarkan antre sampai jadwalnya tiba. Kalau tertinggal, langsung dikejar,
@@ -305,7 +309,7 @@ class SmoothVideoView(
         val scale = min(1f, settings.maxSide.toFloat() / max(videoW, videoH))
         val width = max(64, (videoW * scale).roundToInt() and 1.inv())
         val height = max(64, (videoH * scale).roundToInt() and 1.inv())
-        engine = SmoothNative.create(width, height, settings.quality)
+        engine = SmoothNative.create(width, height, settings.quality, true)
         if (engine == 0L) {
             post { if (!released) listener.onEngineError() }
             return
