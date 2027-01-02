@@ -1,6 +1,11 @@
 package com.lagradost.cloudstream3.ui.search
 
 import android.app.Activity
+import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.APIHolder
+import androidx.appcompat.app.AlertDialog
+import android.widget.FrameLayout
 import android.app.Dialog
 import android.graphics.Color
 import android.view.Gravity
@@ -35,9 +40,27 @@ private data class CatalogItem(
 
 private data class CatalogPage(@JsonProperty("metas") val metas: List<CatalogItem>?)
 
+private data class AnimeTitle(@JsonProperty("romaji") val romaji: String?, @JsonProperty("english") val english: String?)
+private data class AnimeCover(@JsonProperty("large") val large: String?)
+private data class AnimeMedia(
+    @JsonProperty("title") val title: AnimeTitle?,
+    @JsonProperty("coverImage") val cover: AnimeCover?,
+    @JsonProperty("seasonYear") val year: Int?,
+)
+private data class AnimePage(@JsonProperty("media") val media: List<AnimeMedia>?)
+private data class AnimeData(@JsonProperty("Page") val page: AnimePage?)
+private data class AnimeResponse(@JsonProperty("data") val data: AnimeData?)
+
+private const val MOVIES = 0
+private const val SERIES = 1
+private const val ANIME = 2
+private const val ADULT = 3
+
 // pilihan terakhir, supaya kembali dari pencarian tidak mulai dari awal
 private var lastGenre = "Action"
-private var lastSeries = false
+private var lastType = MOVIES
+private var lastAnimeGenre = "Action"
+private var adultConfirmed = false // berlaku selama aplikasi berjalan
 
 /**
  * Jelajah judul per genre. Hasil pencarian penyedia tidak membawa data genre, jadi daftarnya
@@ -51,6 +74,7 @@ fun showGenreBrowser(activity: Activity?, tag: String? = null) {
             showToast(activity.getString(R.string.genre_unknown, tag), Toast.LENGTH_LONG)
         }
         lastGenre = genre ?: "Action"
+        if (lastType != SERIES) lastType = MOVIES
     }
     val density = activity.resources.displayMetrics.density
     fun dp(value: Int) = (value * density).toInt()
@@ -106,6 +130,29 @@ fun showGenreBrowser(activity: Activity?, tag: String? = null) {
         }
     }
 
+    // 18+: tidak ada katalog sendiri; hanya mencari di ekstensi NSFW yang dipasang pengguna.
+    fun searchAdult() {
+        val providers = APIHolder.apis.withLock {
+            APIHolder.apis.filter { TvType.NSFW in it.supportedTypes }.map { it.name }
+        }
+        when {
+            !MainAPI.settingsForProvider.enableAdult -> showToast(R.string.genre_adult_disabled, Toast.LENGTH_LONG)
+            providers.isEmpty() -> showToast(R.string.genre_adult_none, Toast.LENGTH_LONG)
+            else -> {
+                fun open() {
+                    adultConfirmed = true
+                    dialog.dismiss()
+                    QuickSearchFragment.pushSearch(activity, null, providers.toTypedArray())
+                }
+                if (adultConfirmed) open() else AlertDialog.Builder(activity, R.style.AlertDialogCustom)
+                    .setMessage(R.string.genre_adult_confirm)
+                    .setPositiveButton(R.string.yes) { _, _ -> open() }
+                    .setNegativeButton(R.string.no, null)
+                    .show()
+            }
+        }
+    }
+
     fun load(reset: Boolean) {
         if (reset) {
             request++
@@ -115,17 +162,33 @@ fun showGenreBrowser(activity: Activity?, tag: String? = null) {
             items.clear()
             adapter.notifyItemRangeRemoved(0, count)
         }
+        status.setOnClickListener(null)
+        if (lastType == ADULT) {
+            status.setText(R.string.genre_adult_hint)
+            status.setOnClickListener { searchAdult() }
+            return
+        }
         if (loading || ended) return
         loading = true
         val mine = request
-        val type = if (lastSeries) "series" else "movie"
-        val skip = if (items.isEmpty()) "" else "&skip=${items.size}"
-        val url = "https://v3-cinemeta.strem.io/catalog/$type/top/genre=$lastGenre$skip.json"
+        val type = lastType
+        val genre = lastGenre
+        val animeGenre = lastAnimeGenre
+        val count = items.size
         status.setText(R.string.genre_loading)
-        status.setOnClickListener(null)
         activity.ioSafe {
             val page = try {
-                app.get(url).parsed<CatalogPage>().metas.orEmpty()
+                if (type == ANIME) {
+                    app.post("https://graphql.anilist.co", data = mapOf("query" to animeQuery(animeGenre, count / 30 + 1)))
+                        .parsed<AnimeResponse>().data?.page?.media.orEmpty().map {
+                            CatalogItem(it.title?.english ?: it.title?.romaji, it.cover?.large, it.year?.toString())
+                        }
+                } else {
+                    val kind = if (type == SERIES) "series" else "movie"
+                    val skip = if (count == 0) "" else "&skip=$count"
+                    app.get("https://v3-cinemeta.strem.io/catalog/$kind/top/genre=$genre$skip.json")
+                        .parsed<CatalogPage>().metas.orEmpty()
+                }
             } catch (e: Exception) {
                 logError(e)
                 null
@@ -142,7 +205,7 @@ fun showGenreBrowser(activity: Activity?, tag: String? = null) {
                 val start = items.size
                 items.addAll(page)
                 adapter.notifyItemRangeInserted(start, page.size)
-                status.setText(R.string.genre_source)
+                status.setText(if (type == ANIME) R.string.genre_source_anime else R.string.genre_source)
             }
         }
     }
@@ -182,13 +245,29 @@ fun showGenreBrowser(activity: Activity?, tag: String? = null) {
             }
         })
     }
-    val types = listOf(activity.getString(R.string.genre_movies), activity.getString(R.string.genre_series))
+    val types = listOf(
+        activity.getString(R.string.genre_movies), activity.getString(R.string.genre_series),
+        activity.getString(R.string.genre_anime), "18+",
+    )
+    val genres = FrameLayout(activity)
+    fun showGenres() {
+        genres.removeAllViews()
+        when (lastType) {
+            ANIME -> genres.addView(chipRow(animeGenres, animeGenres.indexOf(lastAnimeGenre)) { lastAnimeGenre = animeGenres[it] })
+            ADULT -> Unit
+            else -> genres.addView(chipRow(catalogGenres, catalogGenres.indexOf(lastGenre)) { lastGenre = catalogGenres[it] })
+        }
+    }
+    showGenres()
     dialog.setContentView(LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         fitsSystemWindows = true
         setBackgroundColor(0xFF0B0B0F.toInt())
-        addView(chipRow(types, if (lastSeries) 1 else 0) { lastSeries = it == 1 })
-        addView(chipRow(catalogGenres, catalogGenres.indexOf(lastGenre)) { lastGenre = catalogGenres[it] })
+        addView(chipRow(types, lastType) {
+            lastType = it
+            showGenres()
+        })
+        addView(genres)
         addView(status)
         addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     })

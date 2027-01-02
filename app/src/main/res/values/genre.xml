@@ -3,6 +3,12 @@
     <string name="browse_genre">Browse by genre</string>
     <string name="genre_movies">Movies</string>
     <string name="genre_series">Series</string>
+    <string name="genre_anime">Anime</string>
+    <string name="genre_source_anime">Catalog: AniList, adult titles hidden. Tap a title to search your providers.</string>
+    <string name="genre_adult_hint">18+ searches only the NSFW extensions you installed. Tap to search.</string>
+    <string name="genre_adult_disabled">Turn on “Enable NSFW on supported Extensions” in Settings › General first.</string>
+    <string name="genre_adult_none">No NSFW extension is installed.</string>
+    <string name="genre_adult_confirm">Are you 18 or older?</string>
     <string name="genre_loading">Loading…</string>
     <string name="genre_error">Could not load the genre catalog. Tap to retry.</string>
     <string name="genre_unknown">No catalog genre for “%1$s”. Showing Action.</string>

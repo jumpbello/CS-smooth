@@ -129,6 +129,9 @@ done
 sleep 5; shot u1
 press "Search"; press "Browse by genre"; sleep 8; shot u0           # katalog genre
 press "=Comedy"; sleep 8; shot u0b
+press "=Anime"; sleep 8; shot u0b2
+press "=18+"; sleep 3; shot u0b3
+press "=Movies"; sleep 8
 adb shell input tap 190 640; sleep 6; shot u0c                   # judul pertama: cari di penyedia
 adb shell input keyevent KEYCODE_BACK; sleep 3
 # keyboard layar pencarian menutupi tab bar

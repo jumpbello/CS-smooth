@@ -7,6 +7,17 @@ val catalogGenres = listOf(
     "Thriller", "War", "Western",
 )
 
+/** Genre anime di AniList; Ecchi dan Hentai sengaja tidak ada. */
+val animeGenres = listOf(
+    "Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mahou Shoujo", "Mecha", "Music",
+    "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller",
+)
+
+/** Katalog anime publik; judul dewasa disaring di permintaannya. [genre] harus dari [animeGenres]. */
+fun animeQuery(genre: String, page: Int) =
+    "query{Page(page:$page,perPage:30){media(type:ANIME,genre:\"$genre\",isAdult:false," +
+            "genre_not_in:[\"Ecchi\",\"Hentai\"],sort:POPULARITY_DESC){title{romaji english}coverImage{large}seasonYear}}}"
+
 private val genreAliases = mapOf(
     "aksi" to "Action", "petualangan" to "Adventure", "animasi" to "Animation", "anime" to "Animation",
     "cartoon" to "Animation", "komedi" to "Comedy", "kejahatan" to "Crime", "dokumenter" to "Documentary",
