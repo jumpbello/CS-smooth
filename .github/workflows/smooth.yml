@@ -2,6 +2,8 @@ name: CS Smooth APK
 on:
   push:
     branches: [smooth]
+  pull_request:
+    branches: [smooth]
   workflow_dispatch:
 
 permissions:
@@ -39,7 +41,7 @@ jobs:
       - name: Uji unit dan build APK
         run: |
           chmod +x gradlew
-          ./gradlew testStableDebugUnitTest --tests '*GlassStyleTest' --tests '*GenreTest' --tests '*QualityPolicyTest' --tests '*CatalogFilterTest' assembleStableSmooth -PabiSplits --no-daemon 2>&1 | tee build.log
+          ./gradlew testStableDebugUnitTest --tests '*GlassStyleTest' --tests '*GenreTest' --tests '*QualityPolicyTest' --tests '*CatalogFilterTest' --tests '*CatalogSourceTest' assembleStableSmooth -PabiSplits --no-daemon 2>&1 | tee build.log
           unzip -l app/build/outputs/apk/stable/smooth/*arm64-v8a*.apk | grep libsmoothcore
       - name: Ukuran APK
         run: |
