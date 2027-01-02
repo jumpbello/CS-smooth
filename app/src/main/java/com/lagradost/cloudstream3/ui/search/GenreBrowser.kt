@@ -2,7 +2,6 @@ package com.lagradost.cloudstream3.ui.search
 
 import android.app.Activity
 import android.util.Log
-import kotlinx.coroutines.CancellationException
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.APIHolder
@@ -66,20 +65,29 @@ private data class AnimeResponse(@JsonProperty("data") val data: AnimeData?)
 private var lastFilter = CatalogFilter(include = setOf("Action"))
 private var adultConfirmed = false // berlaku selama aplikasi berjalan
 
-/** Daftar genre gabungan untuk panel filter. */
-private val filterGenres = (catalogGenres + animeGenres).distinctBy(::normalizeGenre).sorted()
+private fun adultEnabled() = MainAPI.settingsForProvider.enableAdult
 
-private suspend fun cinemeta(series: Boolean, genre: String?, offset: Int): List<CatalogEntry> {
+/** Genre anime yang boleh dipilih sekarang; genre dewasa ikut kalau toggle 18+ menyala. */
+private fun availableAnimeGenres(adult: Boolean) = if (adult) animeGenres + adultAnimeGenres else animeGenres
+
+/** Daftar genre gabungan untuk panel filter. */
+private fun filterGenres() =
+    (catalogGenres + availableAnimeGenres(adultEnabled())).distinctBy(::normalizeGenre).sorted()
+
+// Judul tanpa nama dikembalikan sebagai null supaya hitungan halaman di pager tetap benar.
+private suspend fun cinemeta(series: Boolean, genre: String?, offset: Int): List<CatalogEntry?> {
     val kind = if (series) "series" else "movie"
     val extra = listOfNotNull(genre?.let { "genre=$it" }, offset.takeIf { it > 0 }?.let { "skip=$it" })
     val path = if (extra.isEmpty()) "" else "/" + extra.joinToString("&")
     return app.get("https://v3-cinemeta.strem.io/catalog/$kind/top$path.json")
-        .parsed<CatalogPage>().metas.orEmpty().mapNotNull {
-            CatalogEntry(
-                it.name ?: return@mapNotNull null, it.poster, it.year?.take(4)?.toIntOrNull(),
-                it.rating?.toDoubleOrNull(), it.genres ?: it.genre,
-                if (series) MediaKind.SERIES else MediaKind.MOVIE,
-            )
+        .parsed<CatalogPage>().metas.orEmpty().map { meta ->
+            meta.name?.let { name ->
+                CatalogEntry(
+                    name, meta.poster, meta.year?.take(4)?.toIntOrNull(),
+                    meta.rating?.toDoubleOrNull(), meta.genres ?: meta.genre,
+                    if (series) MediaKind.SERIES else MediaKind.MOVIE,
+                )
+            }
         }
 }
 
@@ -102,71 +110,84 @@ private data class MalAnime(
 )
 private data class MalPage(@JsonProperty("data") val data: List<MalAnime>?)
 
-private suspend fun myanimelist(genre: String?, offset: Int): List<CatalogEntry> {
-    val response = app.get(malUrl(genre, offset / 25 + 1))
+private suspend fun myanimelist(genre: String?, offset: Int, adult: Boolean): List<CatalogEntry?> {
+    val response = app.get(malUrl(genre, offset / 25 + 1, adult))
     // batas laju / server MAL sedang gagal harus jadi error, bukan daftar kosong
     check(response.isSuccessful) { "Tenrai ${response.code}" }
-    return response.parsed<MalPage>().data!!.mapNotNull {
-        CatalogEntry(
-            it.english ?: it.title ?: return@mapNotNull null, it.images?.jpg?.large,
-            it.year ?: it.aired?.prop?.from?.year, it.score,
-            (it.genres.orEmpty() + it.themes.orEmpty() + it.explicit.orEmpty()).map { g -> if (g.name == "Suspense") "Thriller" else g.name },
-            MediaKind.ANIME,
-        )
-    }
-}
-
-/** MyAnimeList dulu; kalau halaman pertamanya gagal, sumber ini memakai AniList sampai selesai. */
-private fun animeSource(genre: String?): suspend (Int) -> List<CatalogEntry> {
-    var fallback = false
-    return { offset ->
-        if (!fallback) {
-            try {
-                myanimelist(genre, offset).also { Log.i("CatalogAnime", "MyAnimeList: ${it.size}") }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("CatalogAnime", "MyAnimeList gagal: $e")
-                if (offset > 0) throw e
-                fallback = true
-                anilist(genre, offset)
-            }
-        } else anilist(genre, offset)
-    }
-}
-
-private suspend fun anilist(genre: String?, offset: Int): List<CatalogEntry> =
-    app.post("https://graphql.anilist.co", data = mapOf("query" to animeQuery(genre, offset / 30 + 1)))
-        .parsed<AnimeResponse>().data?.page?.media.orEmpty().mapNotNull {
+    return response.parsed<MalPage>().data!!.map { anime ->
+        (anime.english ?: anime.title)?.let { name ->
             CatalogEntry(
-                it.title?.english ?: it.title?.romaji ?: return@mapNotNull null, it.cover?.large,
-                it.year, it.score?.let { score -> score / 10.0 }, it.genres, MediaKind.ANIME,
+                name, anime.images?.jpg?.large,
+                anime.year ?: anime.aired?.prop?.from?.year, anime.score,
+                (anime.genres.orEmpty() + anime.themes.orEmpty() + anime.explicit.orEmpty())
+                    .map { g -> if (g.name == "Suspense") "Thriller" else g.name },
+                MediaKind.ANIME,
             )
         }
+    }
+}
+
+private suspend fun anilist(genre: String?, page: Int, adult: Boolean): List<CatalogEntry?> {
+    check(genre != "Erotica") { "AniList tidak punya genre Erotica" }
+    val response = app.post("https://graphql.anilist.co", data = mapOf("query" to animeQuery(genre, page, adult)))
+    check(response.isSuccessful) { "AniList ${response.code}" }
+    return response.parsed<AnimeResponse>().data!!.page!!.media.orEmpty().map { anime ->
+        (anime.title?.english ?: anime.title?.romaji)?.let { name ->
+            CatalogEntry(
+                name, anime.cover?.large, anime.year,
+                anime.score?.let { score -> score / 10.0 }, anime.genres, MediaKind.ANIME,
+            )
+        }
+    }
+}
+
+/** MyAnimeList dulu; kalau gagal di halaman mana pun, sumber ini pindah ke AniList. */
+private fun animeSource(genre: String?, adult: Boolean): suspend (Int) -> List<CatalogEntry?> =
+    sourceWithFallback<CatalogEntry?>(
+        primary = { offset ->
+            myanimelist(genre, offset, adult).also { Log.i("CatalogAnime", "MyAnimeList: ${it.size}") }
+        },
+        backup = { page -> anilist(genre, page, adult).also { Log.i("CatalogAnime", "AniList: ${it.size}") } },
+        backupPageSize = 30,
+        onFallback = { Log.w("CatalogAnime", "MyAnimeList gagal: $it") },
+    )
 
 /**
  * Bagian filter yang bisa dikerjakan server: satu genre per sumber. Mode OR dengan beberapa genre
  * memakai satu sumber per genre; sisanya disaring di aplikasi.
  */
 private fun pagerFor(filter: CatalogFilter): CatalogPager<CatalogEntry> {
+    val adult = adultEnabled()
     val wanted = filter.include.toList()
     val queries: List<String?> = when {
         wanted.isEmpty() -> listOf(null)
         filter.matchAll -> wanted.take(1)
         else -> wanted
     }
-    val sources = filter.kinds.flatMap { kind ->
-        val known = if (kind == MediaKind.ANIME) animeGenres else catalogGenres
-        queries.mapNotNull { query ->
+    val sources = mutableListOf<suspend (Int) -> List<CatalogEntry?>>()
+    for (kind in filter.kinds) {
+        val known = if (kind == MediaKind.ANIME) availableAnimeGenres(adult) else catalogGenres
+        for (query in queries) {
             val genre = query?.let { q -> known.firstOrNull { normalizeGenre(it) == normalizeGenre(q) } }
-            if (query != null && genre == null) return@mapNotNull null
-            if (kind == MediaKind.ANIME) animeSource(genre)
-            else { offset: Int -> cinemeta(kind == MediaKind.SERIES, genre, offset) }
+            if (query != null && genre == null) continue
+            if (kind == MediaKind.ANIME) {
+                sources.add(animeSource(genre, adult))
+            } else {
+                val source: suspend (Int) -> List<CatalogEntry?> = { offset ->
+                    cinemeta(kind == MediaKind.SERIES, genre, offset)
+                }
+                sources.add(source)
+            }
         }
     }
-    return CatalogPager(sources, { "${it.kind}:${it.name.lowercase()}:${it.year}" }, { entry ->
-        filter.matches(entry) && entry.genres.orEmpty().none { it in hiddenAnimeGenres } && (MainAPI.settingsForProvider.enableAdult || !NsfwGuard.isAdult(null, entry.genres))
-    })
+    return CatalogPager<CatalogEntry>(
+        sources,
+        { "${it.kind}:${it.name.lowercase()}:${it.year}" },
+        { entry ->
+            filter.matches(entry) && (adultEnabled() ||
+                    (entry.genres.orEmpty().none { it in hiddenAnimeGenres } && !NsfwGuard.isAdult(null, entry.genres)))
+        },
+    )
 }
 
 /**
@@ -176,13 +197,25 @@ private fun pagerFor(filter: CatalogFilter): CatalogPager<CatalogEntry> {
 fun showGenreBrowser(activity: Activity?, tag: String? = null) {
     if (activity == null) return
     if (tag != null) {
-        val genre = catalogGenre(tag)
-        if (genre == null) {
-            showToast(activity.getString(R.string.genre_unknown, tag), Toast.LENGTH_LONG)
+        val adultGenre = adultAnimeGenres.firstOrNull { adultEnabled() && it.equals(tag.trim(), ignoreCase = true) }
+        if (adultGenre != null) {
+            lastFilter = CatalogFilter(kinds = setOf(MediaKind.ANIME), include = setOf(adultGenre))
+        } else {
+            val genre = catalogGenre(tag)
+            if (genre == null) {
+                showToast(activity.getString(R.string.genre_unknown, tag), Toast.LENGTH_LONG)
+            }
+            lastFilter = CatalogFilter(
+                kinds = (lastFilter.kinds - MediaKind.ANIME).ifEmpty { setOf(MediaKind.MOVIE) },
+                include = setOf(genre ?: "Action"),
+            )
         }
-        lastFilter = CatalogFilter(
-            kinds = (lastFilter.kinds - MediaKind.ANIME).ifEmpty { setOf(MediaKind.MOVIE) },
-            include = setOf(genre ?: "Action"),
+    }
+    if (!adultEnabled()) {
+        // pilihan genre dewasa dilepas setelah toggle 18+ dimatikan
+        lastFilter = lastFilter.copy(
+            include = lastFilter.include - hiddenAnimeGenres,
+            exclude = lastFilter.exclude - hiddenAnimeGenres,
         )
     }
     val density = activity.resources.displayMetrics.density
@@ -240,7 +273,7 @@ fun showGenreBrowser(activity: Activity?, tag: String? = null) {
         }
     }
 
-    // 18+: tidak ada katalog sendiri; hanya mencari di ekstensi NSFW yang dipasang pengguna.
+    // Chip 18+: mencari langsung di ekstensi NSFW yang dipasang pengguna.
     fun searchAdult() {
         val providers = APIHolder.apis.withLock {
             APIHolder.apis.filter { TvType.NSFW in it.supportedTypes }.map { it.name }
@@ -337,7 +370,7 @@ fun showGenreBrowser(activity: Activity?, tag: String? = null) {
         // satu ketukan: sertakan (+), ketukan kedua: kecualikan (−), ketiga: lepas
         heading(R.string.filter_genres)
         content.addView(chips().apply {
-            filterGenres.forEach { genre ->
+            filterGenres().forEach { genre ->
                 fun label() = when (genre) {
                     in draft.include -> "+ $genre"
                     in draft.exclude -> "− $genre"
@@ -436,7 +469,7 @@ fun showGenreBrowser(activity: Activity?, tag: String? = null) {
         val count = lastFilter.activeCount
         val label = activity.getString(R.string.filter_title) + if (count > 0) " ($count)" else ""
         group.addView(chip(label, count > 0, checkable = false) { showFilters(::showTop) })
-        if (MainAPI.settingsForProvider.enableAdult) {
+        if (adultEnabled()) {
             group.addView(chip("18+", false, checkable = false) { searchAdult() })
         }
         top.addView(HorizontalScrollView(activity).apply { addView(group) })
