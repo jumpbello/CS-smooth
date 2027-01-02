@@ -235,7 +235,7 @@ class PlayerStats(private val host: () -> PlayerView?, private val smooth: Smoot
         val counters = exo.videoDecoderCounters?.also { it.ensureUpdated() }
         val rendered = counters?.renderedOutputBufferCount ?: 0
         val smoothStats = smooth.stats
-        val fps = smoothStats?.shownFps?.toFloat()
+        val fps = smoothStats?.takeIf { it.interpolating }?.shownFps?.toFloat()
             ?: if (seconds > 0 && rendered >= lastRendered) (rendered - lastRendered) / seconds else 0f
         lastRendered = rendered
         if (seconds > 0 && exo.isPlaying) {
@@ -251,7 +251,10 @@ class PlayerStats(private val host: () -> PlayerView?, private val smooth: Smoot
         view.text = buildString {
             line("FPS ${f(fps)} (rata-rata ${f(average)}) · layar ${f(refresh)} Hz")
             line("Frame hilang ${counters?.droppedBufferCount ?: 0}")
-            if (smoothStats != null) {
+            if (smoothStats != null && !smoothStats.interpolating) {
+                line("Smooth Motion: nonaktif · efek video aktif ${smoothStats.width}x${smoothStats.height}")
+                line("Waktu gambar ${f(smoothStats.renderMs)} ms (CPU) · sinkron A/V: ${sync(smoothStats.lagMs)}")
+            } else if (smoothStats != null) {
                 line("Smooth ${smoothStats.sourceFps}→${smoothStats.shownFps}/${smoothStats.targetFps} fps" +
                         " ${smoothStats.width}x${smoothStats.height}" +
                         if (smoothStats.passthrough) " (sumber sudah cukup)" else "")

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_genre">Browse by genre</string>
+    <string name="genre_movies">Movies</string>
+    <string name="genre_series">Series</string>
+    <string name="genre_loading">Loading…</string>
+    <string name="genre_error">Could not load the genre catalog. Tap to retry.</string>
+    <string name="genre_unknown">No catalog genre for “%1$s”. Showing Action.</string>
+    <string name="genre_source">Catalog: Cinemeta. Tap a title to search your providers.</string>
+</resources>

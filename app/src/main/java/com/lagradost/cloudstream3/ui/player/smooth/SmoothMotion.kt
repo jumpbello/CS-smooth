@@ -87,9 +87,8 @@ class SmoothMotion(private val host: () -> PlayerView?) : SmoothVideoView.Listen
         val playerView = host() ?: return
         val exo = player ?: return
         val context = playerView.context
-        if (!allowed || failed || !SmoothSettings.isEnabled(context) ||
-            !SmoothSettings.isSupported(context)
-        ) {
+        val wanted = SmoothSettings.isEnabled(context) || !SmoothSettings.filter(context).isNeutral
+        if (!allowed || failed || !wanted || !SmoothSettings.isSupported(context)) {
             detach()
             return
         }
@@ -231,7 +230,7 @@ class SmoothMotion(private val host: () -> PlayerView?) : SmoothVideoView.Listen
         )
         adapt(stats)
         // Beri tahu sekali setelah videonya benar-benar berjalan.
-        if (announce && stats.sourceFps > 5) {
+        if (announce && stats.interpolating && stats.sourceFps > 5) {
             announce = false
             val context = host()?.context ?: return
             showToast(
@@ -244,7 +243,7 @@ class SmoothMotion(private val host: () -> PlayerView?) : SmoothVideoView.Listen
     /** Mode Auto: kalau tiga detik berturut-turut tidak terkejar, turunkan beban. */
     private fun adapt(stats: SmoothStats) {
         val context = host()?.context ?: return
-        val playing = stats.sourceFps > 5
+        val playing = stats.interpolating && stats.sourceFps > 5
         val slow = playing && (stats.shownFps < stats.targetFps * 0.8f ||
                 stats.skipped > stats.sourceFps / 8)
         slowSeconds = if (slow) slowSeconds + 1 else 0

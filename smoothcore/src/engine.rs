@@ -46,6 +46,8 @@ pub struct Engine {
     external: bool,
     /// 0 = ringan, 1 = seimbang, 2 = teliti (jangkauan pencarian gerak).
     quality: i32,
+    /// [terang, kontras, saturasi, hangat, tajam], -1..1; 0 = asli.
+    pub filter: [f32; 5],
     frames: [Frame; 2],
     cur: usize,
     count: u32,
@@ -152,6 +154,7 @@ impl Engine {
             height,
             external,
             quality,
+            filter: [0.0; 5],
             frames,
             cur: 0,
             count: 0,
@@ -262,6 +265,10 @@ impl Engine {
         glUniform3f(loc(self.warp, c"uUvY"), uv[1], uv[3], uv[5]);
         glUniform1f(loc(self.warp, c"uT"), t);
         glUniform1i(loc(self.warp, c"uMode"), if self.motion_valid { mode } else { MODE_ORIGINAL });
+        let names = [c"uBright", c"uContrast", c"uSat", c"uWarm", c"uSharp"];
+        for (name, value) in names.into_iter().zip(self.filter) {
+            glUniform1f(loc(self.warp, name), value);
+        }
         let luma = cur.luma[0];
         glUniform2f(loc(self.warp, c"uLumaSize"), luma.w as f32, luma.h as f32);
         prev.color.bind(0);

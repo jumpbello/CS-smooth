@@ -109,6 +109,7 @@ object UIHelper {
         tags: List<String>,
         @StyleRes style: Int = R.style.ChipFilled,
         @AttrRes textColor: Int? = R.attr.white,
+        onClick: ((String) -> Unit)? = null,
     ) {
         if (view == null) return
         view.removeAllViews()
@@ -127,8 +128,9 @@ object UIHelper {
             chip.text = tag
             chip.isChecked = false
             chip.isCheckable = false
-            chip.isFocusable = false
-            chip.isClickable = false
+            chip.isFocusable = onClick != null
+            chip.isClickable = onClick != null
+            if (onClick != null) chip.setOnClickListener { onClick(tag) }
             textColor?.let {
                 chip.setTextColor(context.colorFromAttribute(it))
             }

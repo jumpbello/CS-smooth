@@ -27,6 +27,11 @@ object SmoothNative {
     ): Long
 
     @JvmStatic
+    external fun setFilter(
+        handle: Long, brightness: Float, contrast: Float, saturation: Float, warmth: Float, sharpness: Float,
+    )
+
+    @JvmStatic
     external fun render(
         handle: Long, framebuffer: Int, contentNs: Long,
         x: Int, y: Int, width: Int, height: Int,

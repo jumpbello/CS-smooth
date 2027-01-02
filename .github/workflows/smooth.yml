@@ -39,7 +39,7 @@ jobs:
       - name: Uji unit dan build APK
         run: |
           chmod +x gradlew
-          ./gradlew testStableDebugUnitTest --tests '*GlassStyleTest' assembleStableSmooth -PabiSplits --no-daemon 2>&1 | tee build.log
+          ./gradlew testStableDebugUnitTest --tests '*GlassStyleTest' --tests '*GenreTest' assembleStableSmooth -PabiSplits --no-daemon 2>&1 | tee build.log
           unzip -l app/build/outputs/apk/stable/smooth/*arm64-v8a*.apk | grep libsmoothcore
       - name: Ukuran APK
         run: |
@@ -58,16 +58,16 @@ jobs:
           exit 0
       - uses: actions/upload-artifact@v7
         with:
-          name: CS-Smooth-HP-arm64
+          name: CS-Smooth-universal
+          path: app/build/outputs/apk/stable/smooth/*universal*.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: CS-Smooth-arm64-v8a
           path: app/build/outputs/apk/stable/smooth/*arm64-v8a*.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: CS-Smooth-TV-32bit
+          name: CS-Smooth-armeabi-v7a
           path: app/build/outputs/apk/stable/smooth/*armeabi-v7a*.apk
-      - uses: actions/upload-artifact@v7
-        with:
-          name: CS-Smooth-emulator
-          path: app/build/outputs/apk/stable/smooth/*x86_64*.apk
 
   uji-emulator:
     needs: apk
@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
         with:
-          name: CS-Smooth-emulator
+          name: CS-Smooth-universal
           path: apk
       - name: Layar virtual dengan OpenGL Mesa (supaya emulator punya OpenGL ES 3.1)
         run: |

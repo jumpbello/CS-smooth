@@ -90,3 +90,18 @@ pub extern "system" fn Java_com_lagradost_cloudstream3_ui_player_smooth_SmoothNa
     let Some(s) = (unsafe { (handle as *mut Session).as_mut() }) else { return };
     unsafe { s.engine.render(fbo as u32, [x, y, w, h], [a, b, c, d, tx, ty], soften(s.clock.phase(content_ns), strength), mode) };
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_lagradost_cloudstream3_ui_player_smooth_SmoothNative_setFilter(
+    _e: Env,
+    _c: Class,
+    handle: i64,
+    brightness: f32,
+    contrast: f32,
+    saturation: f32,
+    warmth: f32,
+    sharpness: f32,
+) {
+    let Some(s) = (unsafe { (handle as *mut Session).as_mut() }) else { return };
+    s.engine.filter = [brightness, contrast, saturation, warmth, sharpness];
+}

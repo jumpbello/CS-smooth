@@ -53,6 +53,7 @@ import com.lagradost.cloudstream3.databinding.SubtitleOffsetBinding
 import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.ui.player.GeneratorPlayer.Companion.subsProvidersIsActive
 import com.lagradost.cloudstream3.ui.player.smooth.SmoothSettings
+import com.lagradost.cloudstream3.ui.player.smooth.showPlayerPanel
 import com.lagradost.cloudstream3.ui.player.source_priority.QualityDataHelper
 import com.lagradost.cloudstream3.ui.settings.Globals.EMULATOR
 import com.lagradost.cloudstream3.ui.settings.Globals.PHONE
@@ -1539,7 +1540,12 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             playerSmoothBtt.setOnClickListener {
                 onPlayerInteraction()
                 autoHide()
-                toggleSmoothMotion()
+                showSmoothPanel(effects = false)
+            }
+            playerEffectsBtt.setOnClickListener {
+                onPlayerInteraction()
+                autoHide()
+                showSmoothPanel(effects = true)
             }
             // tekan lama: tampilkan / sembunyikan Stats for Nerds
             playerSmoothBtt.setOnLongClickListener {
@@ -1653,20 +1659,17 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         }
     }
 
-    private fun toggleSmoothMotion() {
-        val context = context ?: return
-        if (!SmoothSettings.isSupported(context)) {
+    private fun showSmoothPanel(effects: Boolean) {
+        val activity = activity ?: return
+        if (!SmoothSettings.isSupported(activity)) {
             showToast(R.string.smooth_motion_unsupported, Toast.LENGTH_LONG)
             return
         }
-        val enabled = !SmoothSettings.isEnabled(context)
-        SmoothSettings.setEnabled(context, enabled)
-        showToast(
-            if (enabled) R.string.smooth_motion_on else R.string.smooth_motion_off,
-            Toast.LENGTH_SHORT
-        )
-        updateSmoothButton()
-        playerHostView?.smoothMotion?.apply()
+        showPlayerPanel(activity, effects) {
+            updateSmoothButton()
+            playerHostView?.smoothMotion?.apply()
+            playerHostView?.playerStats?.apply()
+        }
     }
 
     private fun updateSmoothButton() {
@@ -1678,6 +1681,10 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
             ContextCompat.getColor(context, R.color.white)
         }
         button.iconTint = ColorStateList.valueOf(color)
+        playerBinding?.playerEffectsBtt?.iconTint = ColorStateList.valueOf(
+            if (SmoothSettings.filter(context).isNeutral) ContextCompat.getColor(context, R.color.white)
+            else context.colorFromAttribute(R.attr.colorPrimary)
+        )
     }
 
     private fun PlayerCustomLayoutBinding.hideControlsNames() {

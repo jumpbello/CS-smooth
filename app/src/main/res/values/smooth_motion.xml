@@ -37,6 +37,35 @@
     <string name="diagnostic_copy">Copy</string>
     <string name="diagnostic_share">Share</string>
     <string name="diagnostic_clear">Clear</string>
+    <string name="video_effects">Effects</string>
+    <string name="video_effects_title">Video effects</string>
+    <string name="filter_original">Original</string>
+    <string name="filter_vivid">Vivid</string>
+    <string name="filter_cinema">Cinema</string>
+    <string name="filter_bright">Brighten</string>
+    <string name="filter_sharp">Sharp</string>
+    <string name="filter_warm">Warm</string>
+    <string name="filter_cool">Cool</string>
+    <string name="filter_night">Night</string>
+    <string name="filter_mono">B&amp;W</string>
+    <string name="filter_brightness">Brightness</string>
+    <string name="filter_contrast">Contrast</string>
+    <string name="filter_saturation">Saturation</string>
+    <string name="filter_warmth">Warmth</string>
+    <string name="filter_sharpness">Sharpness</string>
+    <string-array name="smooth_motion_mode_short">
+        <item>Auto</item>
+        <item>Performance</item>
+        <item>Balanced</item>
+        <item>Quality</item>
+        <item>Custom</item>
+    </string-array>
+    <string-array name="smooth_motion_fps_short">
+        <item>60</item>
+        <item>90</item>
+        <item>120</item>
+        <item>Screen</item>
+    </string-array>
     <string-array name="smooth_motion_mode_names">
         <item>Auto: lowers load by itself (recommended)</item>
         <item>Performance: 960p, coolest</item>

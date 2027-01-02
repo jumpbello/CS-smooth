@@ -182,7 +182,7 @@ android {
             isEnable = providers.gradleProperty("abiSplits").isPresent
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = false
+            isUniversalApk = true
         }
     }
 

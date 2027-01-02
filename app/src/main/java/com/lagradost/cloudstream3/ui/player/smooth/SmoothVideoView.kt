@@ -276,10 +276,20 @@ class SmoothVideoView(
         if (playing && content > dueNs + intervalNs / 4) {
             extraDelayNs = min(extraDelayNs + 1_000_000L, 30_000_000L)
         }
+        val filter = settings.filter
+        SmoothNative.setFilter(
+            engine, filter.brightness / 250f, filter.contrast / 100f, filter.saturation / 100f,
+            filter.warmth / 100f, filter.sharpness / 100f,
+        )
         SmoothNative.render(
             engine, 0, content, 0, 0, screenW, screenH,
             1f, 0f, 0f, 1f, 0f, 0f,
-            if (settings.compare) MODE_COMPARE else MODE_SMOOTH, settings.strength,
+            when {
+                !settings.interpolate -> MODE_ORIGINAL
+                settings.compare -> MODE_COMPARE
+                else -> MODE_SMOOTH
+            },
+            settings.strength,
         )
 
         shownFrames++
@@ -327,7 +337,7 @@ class SmoothVideoView(
         val due = SmoothNative.pushFrame(
             engine, oesTexture,
             matrix[0], matrix[1], matrix[4], matrix[5], matrix[12], matrix[13],
-            scheduled, !isPassthrough(),
+            scheduled, config.interpolate && !isPassthrough(),
         )
         val step = due - dueNs
         if (step in 4_000_000L..200_000_000L) intervalNs = (intervalNs * 7 + step) / 8
@@ -349,6 +359,7 @@ class SmoothVideoView(
             width = outputW,
             height = outputH,
             passthrough = isPassthrough(),
+            interpolating = config.interpolate,
         )
         extraDelayNs = max(0L, extraDelayNs - 500_000L)
         sourceFrames = 0
@@ -361,6 +372,7 @@ class SmoothVideoView(
     }
 
     companion object {
+        private const val MODE_ORIGINAL = 0
         private const val MODE_SMOOTH = 1
         private const val MODE_COMPARE = 2
 

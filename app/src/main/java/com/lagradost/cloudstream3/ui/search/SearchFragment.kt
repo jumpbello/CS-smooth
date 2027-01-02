@@ -252,6 +252,8 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
             searchLoadingBar.alpha = 0f
         }
 
+        binding.searchGenre.setOnClickListener { showGenreBrowser(activity) }
+
         binding.voiceSearch.setOnClickListener { searchView ->
             searchView?.context?.let { ctx ->
                 try {
