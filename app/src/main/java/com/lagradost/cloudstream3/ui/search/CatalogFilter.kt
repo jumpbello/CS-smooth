@@ -92,16 +92,19 @@ class CatalogPager<T>(
     private val offsets = IntArray(sources.size)
     private val done = BooleanArray(sources.size)
     private val seen = HashSet<String>()
-    private val buffer = ArrayDeque<T>()
+    private val buffers = List(sources.size) { ArrayDeque<T>() } // per sumber, diambil bergantian
     private var turn = 0
     private val mutex = Mutex()
 
     suspend fun next(): PageResult<T> = mutex.withLock {
         var fetches = 0
         var failed = false
-        while (buffer.size < pageSize && fetches < maxFetches && !done.all { it }) {
-            while (done[turn % sources.size]) turn++
-            val index = turn % sources.size
+        while (fetches < maxFetches) {
+            // sumber yang belum punya stok didahulukan, supaya semua jenis muncul di halaman
+            val open = sources.indices.map { (turn + it) % sources.size }.filter { !done[it] }
+            val index = open.firstOrNull { buffers[it].isEmpty() }
+                ?: open.firstOrNull().takeIf { buffers.sumOf { it.size } < pageSize }
+                ?: break
             fetches++
             val page = try {
                 sources[index](offsets[index])
@@ -111,20 +114,25 @@ class CatalogPager<T>(
                 failed = true
                 break
             }
-            turn++
+            turn = index + 1
             offsets[index] += page.size
             var fresh = false
             for (item in page) {
                 if (!seen.add(key(item))) continue
                 fresh = true
-                if (accept(item)) buffer.addLast(item)
+                if (accept(item)) buffers[index].addLast(item)
             }
             if (!fresh) done[index] = true // kosong atau halaman berulang
         }
-        val items = List(minOf(pageSize, buffer.size)) { buffer.removeFirst() }
+        val items = ArrayList<T>(pageSize)
+        while (items.size < pageSize && buffers.any { it.isNotEmpty() }) {
+            for (buffer in buffers) {
+                if (items.size < pageSize) buffer.removeFirstOrNull()?.let(items::add)
+            }
+        }
         val status = when {
             failed -> PageStatus.ERROR
-            buffer.isEmpty() && done.all { it } -> PageStatus.END
+            buffers.all { it.isEmpty() } && done.all { it } -> PageStatus.END
             items.size < pageSize && fetches >= maxFetches -> PageStatus.LIMIT
             else -> PageStatus.MORE
         }

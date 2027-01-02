@@ -103,6 +103,14 @@ class CatalogFilterTest {
     }
 
     @Test
+    fun pagerMixesEverySource() = runBlocking {
+        val movies: suspend (Int) -> List<Int> = { offset -> if (offset == 0) (1..50).toList() else emptyList() }
+        val anime: suspend (Int) -> List<Int> = { offset -> if (offset == 0) (101..130).toList() else emptyList() }
+        val page = CatalogPager(listOf(movies, anime), { it.toString() }, { true }, pageSize = 4).next()
+        assertEquals(listOf(1, 101, 2, 102), page.items)
+    }
+
+    @Test
     fun pagerStopsAtFetchLimit() = runBlocking {
         val result = pager((1..9).map { listOf(it) }, pageSize = 20, maxFetches = 5).next()
         assertEquals(5, result.items.size)

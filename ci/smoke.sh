@@ -161,7 +161,7 @@ pack() { # $1 = awalan nama bagian, sisanya = argumen montage
     base64 -w0 $name.jpg | split -b 3700 -d -a 2 - part-$name.
 }
 pack img -geometry 400x+3+3 -tile 3x shot-p*.png
-pack ui -geometry 240x+3+3 -tile 5x shot-u*.png
+pack ui -geometry 200x+3+3 -tile 5x shot-u*.png
 
 bash ci/annotate.sh notice angka < numbers.txt
 # satu annotation dibatasi sekitar 4 KB
