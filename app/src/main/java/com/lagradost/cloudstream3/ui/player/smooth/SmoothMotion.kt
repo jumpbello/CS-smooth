@@ -53,7 +53,10 @@ class SmoothMotion(private val host: () -> PlayerView?) : SmoothVideoView.Listen
 
     /** Satu baris keadaan untuk Stats, panel, dan Settings. */
     var status = "-"
-        private set
+        private set(value) {
+            if (field != value) Log.i(TAG, "status: $value")
+            field = value
+        }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -129,6 +132,7 @@ class SmoothMotion(private val host: () -> PlayerView?) : SmoothVideoView.Listen
         val exo = player ?: return
         val context = playerView.context
         val wanted = SmoothSettings.isEnabled(context) || !SmoothSettings.filter(context).isNeutral
+        if (!SmoothSettings.isEnabled(context)) status = "Smooth Motion mati"
         if (!allowed || failed || !wanted || !SmoothSettings.isSupported(context)) {
             detach()
             return

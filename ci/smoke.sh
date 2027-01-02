@@ -79,19 +79,18 @@ panel() { # $1 = tombol pemutar, $2 = isi panel yang diketuk, $3 = nama gambar p
     [ -n "$3" ] && shot "$3"
     adb shell input keyevent KEYCODE_BACK; sleep 3
 }
-panel "Smooth Motion" "=Smooth Motion"           # mode Auto: benchmark jalan dulu
-resume 25                                       # tunggu benchmark
-control tap "Smooth Motion"
-press "=Balanced"                               # kunci tingkat supaya angka bisa dibandingkan
-for attempt in 1 2 3 4; do                      # panelnya di kanan layar; gulir di situ
-    dump
-    xy=$(python3 ci/find.py "=Adjust quality automatically" ui.xml)
-    [ -n "$xy" ] && break
-    adb shell input swipe 1600 900 1600 300 300; sleep 3
-done
-if [ -n "$xy" ]; then adb shell input tap $xy; sleep 3; else missing "Adjust quality"; fi
-shot p1b
-adb shell input keyevent KEYCODE_BACK; sleep 3
+# Tulis pengaturan langsung (aplikasi harus mati), supaya tidak bergantung pada ketukan.
+prefs=/data/data/$PKG/shared_prefs/${PKG}_preferences.xml
+setpref() { # $1 = baris XML
+    adb shell "sed -i 's#</map>#$1</map>#' $prefs && chown $uid:$uid $prefs && chcon $context $prefs"
+}
+panel "Smooth Motion" "=Smooth Motion" p1b        # nyalakan, mode Auto: benchmark jalan dulu
+resume 25                                         # tunggu benchmark
+adb shell am force-stop $PKG
+# Kunci Balanced supaya angka bisa dibandingkan (GPU software di emulator selalu tier 0).
+setpref '<string name="smooth_motion_mode_key">balanced</string>'
+setpref '<boolean name="smooth_auto_adjust" value="false" />'
+play; sleep 20
 resume 14; mark "2 smooth aktif"; shot p2
 control hold "Smooth Motion"          # Stats for Nerds
 resume 10; mark "3 stats"; shot p3
@@ -113,9 +112,7 @@ play; sleep 30; mark "6 buka ulang"; shot p6
 # ---- layar aplikasi ----
 adb shell am force-stop $PKG
 # Uji jalur blur + lensa (kualitas Tinggi); emulator sendiri terdeteksi kelas rendah.
-prefs=/data/data/$PKG/shared_prefs/${PKG}_preferences.xml
-adb shell "sed -i 's#</map>#<string name=\"glass_quality\">high</string></map>#' $prefs \
-    && chown $uid:$uid $prefs && chcon $context $prefs"
+setpref '<string name="glass_quality">high</string>'
 activity=$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $PKG | tail -1 | tr -d '\r')
 { echo "buka aplikasi (dingin):"; adb shell am start -W -n "$activity" | grep -E "TotalTime|Status"; } >> numbers.txt
 sleep 10
