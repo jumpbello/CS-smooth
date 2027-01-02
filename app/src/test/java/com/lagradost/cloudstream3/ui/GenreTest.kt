@@ -3,6 +3,8 @@ package com.lagradost.cloudstream3.ui
 import com.lagradost.cloudstream3.ui.search.animeGenres
 import com.lagradost.cloudstream3.ui.search.animeQuery
 import com.lagradost.cloudstream3.ui.search.catalogGenre
+import com.lagradost.cloudstream3.ui.search.malGenreIds
+import com.lagradost.cloudstream3.ui.search.malUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -15,6 +17,14 @@ class GenreTest {
         assertEquals("Comedy", catalogGenre("Komedi"))
         assertEquals("Sci-Fi", catalogGenre("Science Fiction"))
         assertNull(catalogGenre("Isekai"))
+    }
+
+    @Test
+    fun malUrlCoversEveryGenreAndHidesAdultTitles() {
+        assertTrue(animeGenres.all { it in malGenreIds })
+        val url = malUrl("Thriller", 3)
+        assertTrue(url.contains("sfw=true") && url.contains("genres_exclude=9,12,49"))
+        assertTrue(url.contains("page=3") && url.endsWith("&genres=41"))
     }
 
     @Test

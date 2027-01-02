@@ -13,6 +13,19 @@ val animeGenres = listOf(
     "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller",
 )
 
+/** ID genre MyAnimeList untuk tiap isi [animeGenres]. MAL menyebut Thriller "Suspense". */
+val malGenreIds = mapOf(
+    "Action" to 1, "Adventure" to 2, "Comedy" to 4, "Drama" to 8, "Fantasy" to 10, "Horror" to 14,
+    "Mahou Shoujo" to 66, "Mecha" to 18, "Music" to 19, "Mystery" to 7, "Psychological" to 40,
+    "Romance" to 22, "Sci-Fi" to 24, "Slice of Life" to 36, "Sports" to 30, "Supernatural" to 37,
+    "Thriller" to 41,
+)
+
+/** MyAnimeList lewat Jikan (API tidak resmi, tanpa kunci). Ecchi, Hentai, Erotica dikecualikan. */
+fun malUrl(genre: String?, page: Int) =
+    "https://api.jikan.moe/v4/anime?sfw=true&genres_exclude=9,12,49&order_by=members&sort=desc&limit=25&page=$page" +
+            genre?.let { "&genres=${malGenreIds.getValue(it)}" }.orEmpty()
+
 /** Katalog anime publik; judul dewasa disaring di permintaannya. [genre] harus dari [animeGenres]. */
 fun animeQuery(genre: String?, page: Int) =
     "query{Page(page:$page,perPage:30){media(type:ANIME,${genre?.let { "genre:\"$it\"," }.orEmpty()}isAdult:false," +

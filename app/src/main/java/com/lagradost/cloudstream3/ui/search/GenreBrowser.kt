@@ -1,6 +1,8 @@
 package com.lagradost.cloudstream3.ui.search
 
 import android.app.Activity
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.APIHolder
@@ -81,6 +83,57 @@ private suspend fun cinemeta(series: Boolean, genre: String?, offset: Int): List
         }
 }
 
+private data class MalImage(@JsonProperty("large_image_url") val large: String?)
+private data class MalImages(@JsonProperty("jpg") val jpg: MalImage?)
+private data class MalName(@JsonProperty("name") val name: String)
+private data class MalDate(@JsonProperty("year") val year: Int?)
+private data class MalProp(@JsonProperty("from") val from: MalDate?)
+private data class MalAired(@JsonProperty("prop") val prop: MalProp?)
+private data class MalAnime(
+    @JsonProperty("title") val title: String?,
+    @JsonProperty("title_english") val english: String?,
+    @JsonProperty("images") val images: MalImages?,
+    @JsonProperty("year") val year: Int?,
+    @JsonProperty("aired") val aired: MalAired?,
+    @JsonProperty("score") val score: Double?,
+    @JsonProperty("genres") val genres: List<MalName>?,
+    @JsonProperty("themes") val themes: List<MalName>?,
+)
+private data class MalPage(@JsonProperty("data") val data: List<MalAnime>?)
+
+private suspend fun myanimelist(genre: String?, offset: Int): List<CatalogEntry> {
+    val response = app.get(malUrl(genre, offset / 25 + 1))
+    // batas laju / server MAL sedang gagal harus jadi error, bukan daftar kosong
+    check(response.isSuccessful) { "Jikan ${response.code}" }
+    return response.parsed<MalPage>().data!!.mapNotNull {
+        CatalogEntry(
+            it.english ?: it.title ?: return@mapNotNull null, it.images?.jpg?.large,
+            it.year ?: it.aired?.prop?.from?.year, it.score,
+            (it.genres.orEmpty() + it.themes.orEmpty()).map { g -> if (g.name == "Suspense") "Thriller" else g.name },
+            MediaKind.ANIME,
+        )
+    }
+}
+
+/** MyAnimeList dulu; kalau halaman pertamanya gagal, sumber ini memakai AniList sampai selesai. */
+private fun animeSource(genre: String?): suspend (Int) -> List<CatalogEntry> {
+    var fallback = false
+    return { offset ->
+        if (!fallback) {
+            try {
+                myanimelist(genre, offset).also { Log.i("CatalogAnime", "MyAnimeList: ${it.size}") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("CatalogAnime", "MyAnimeList gagal: $e")
+                if (offset > 0) throw e
+                fallback = true
+                anilist(genre, offset)
+            }
+        } else anilist(genre, offset)
+    }
+}
+
 private suspend fun anilist(genre: String?, offset: Int): List<CatalogEntry> =
     app.post("https://graphql.anilist.co", data = mapOf("query" to animeQuery(genre, offset / 30 + 1)))
         .parsed<AnimeResponse>().data?.page?.media.orEmpty().mapNotNull {
@@ -106,11 +159,8 @@ private fun pagerFor(filter: CatalogFilter): CatalogPager<CatalogEntry> {
         queries.mapNotNull { query ->
             val genre = query?.let { q -> known.firstOrNull { normalizeGenre(it) == normalizeGenre(q) } }
             if (query != null && genre == null) return@mapNotNull null
-            val source: suspend (Int) -> List<CatalogEntry> = { offset ->
-                if (kind == MediaKind.ANIME) anilist(genre, offset)
-                else cinemeta(kind == MediaKind.SERIES, genre, offset)
-            }
-            source
+            if (kind == MediaKind.ANIME) animeSource(genre)
+            else { offset: Int -> cinemeta(kind == MediaKind.SERIES, genre, offset) }
         }
     }
     return CatalogPager(sources, { "${it.kind}:${it.name.lowercase()}:${it.year}" }, { entry ->

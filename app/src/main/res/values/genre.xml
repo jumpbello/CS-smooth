@@ -9,7 +9,7 @@
     <string name="genre_loading">Loading…</string>
     <string name="genre_error">Could not load the catalog. Tap to retry.</string>
     <string name="genre_unknown">No catalog genre for “%1$s”. Showing Action.</string>
-    <string name="genre_source">Catalog: Cinemeta and AniList. Tap a title to search your providers.</string>
+    <string name="genre_source">Catalog: Cinemeta and MyAnimeList. Tap a title to search your providers.</string>
     <string name="filter_title">Filter</string>
     <string name="filter_genres">Genre (tap: include +, tap again: exclude −)</string>
     <string name="filter_match_all">Match all included genres</string>

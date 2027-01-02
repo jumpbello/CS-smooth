@@ -9,7 +9,7 @@
     <string name="genre_loading">Memuat…</string>
     <string name="genre_error">Katalog gagal dimuat. Ketuk untuk coba lagi.</string>
     <string name="genre_unknown">Tidak ada genre katalog untuk “%1$s”. Menampilkan Action.</string>
-    <string name="genre_source">Katalog: Cinemeta dan AniList. Ketuk judul untuk mencarinya di penyedia.</string>
+    <string name="genre_source">Katalog: Cinemeta dan MyAnimeList. Ketuk judul untuk mencarinya di penyedia.</string>
     <string name="filter_title">Filter</string>
     <string name="filter_genres">Genre (ketuk: sertakan +, ketuk lagi: kecualikan −)</string>
     <string name="filter_match_all">Harus cocok semua genre yang disertakan</string>

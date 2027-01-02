@@ -164,6 +164,7 @@ pack img -geometry 400x+3+3 -tile 3x shot-p*.png
 pack ui -geometry 200x+3+3 -tile 5x shot-u*.png
 
 bash ci/annotate.sh notice angka < numbers.txt
+grep -E "CatalogAnime" logcat.txt | cut -c32-220 | head -8 | bash ci/annotate.sh notice katalog
 # satu annotation dibatasi sekitar 4 KB
 grep -E "SmoothTest|SmoothMotion|SmoothCore" logcat.txt | cut -c32-200 \
     | uniq -c -f4 | tail -45 | bash ci/annotate.sh notice log
