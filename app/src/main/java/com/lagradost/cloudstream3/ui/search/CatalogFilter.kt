@@ -80,10 +80,12 @@ class PageResult<T>(val items: List<T>, val status: PageStatus)
 
 /**
  * Mengisi satu halaman layar dari beberapa sumber. [sources] menerima jumlah item mentah yang
- * sudah diambil dari sumber itu. Ganti filter = buat pager baru, hasil pager lama diabaikan.
+ * sudah diambil dari sumber itu; item yang tidak bisa dibaca dikembalikan sebagai null supaya
+ * hitungan halamannya tetap benar. Sumber yang gagal dilewati sampai pemanggilan [next] berikutnya.
+ * Ganti filter = buat pager baru, hasil pager lama diabaikan.
  */
-class CatalogPager<T>(
-    private val sources: List<suspend (offset: Int) -> List<T>>,
+class CatalogPager<T : Any>(
+    private val sources: List<suspend (offset: Int) -> List<T?>>,
     private val key: (T) -> String,
     private val accept: (T) -> Boolean,
     private val pageSize: Int = 20,
@@ -98,31 +100,36 @@ class CatalogPager<T>(
 
     suspend fun next(): PageResult<T> = mutex.withLock {
         var fetches = 0
-        var failed = false
+        val failed = BooleanArray(sources.size)
+        val tried = BooleanArray(sources.size)
         while (fetches < maxFetches) {
-            // sumber yang belum punya stok didahulukan, supaya semua jenis muncul di halaman
-            val open = sources.indices.map { (turn + it) % sources.size }.filter { !done[it] }
-            val index = open.firstOrNull { buffers[it].isEmpty() }
+            val open = sources.indices.map { (turn + it) % sources.size }.filter { !done[it] && !failed[it] }
+            // sumber tanpa stok didahulukan sekali, supaya semua jenis muncul di halaman tanpa
+            // terus menunggu sumber yang isinya tidak cocok dengan filter
+            val index = open.firstOrNull { buffers[it].isEmpty() && !tried[it] }
                 ?: open.firstOrNull().takeIf { buffers.sumOf { it.size } < pageSize }
                 ?: break
             fetches++
+            tried[index] = true
+            turn = index + 1
             val page = try {
                 sources[index](offsets[index])
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                failed = true
-                break
+                failed[index] = true
+                continue
             }
-            turn = index + 1
             offsets[index] += page.size
+            val readable = page.filterNotNull()
             var fresh = false
-            for (item in page) {
+            for (item in readable) {
                 if (!seen.add(key(item))) continue
                 fresh = true
                 if (accept(item)) buffers[index].addLast(item)
             }
-            if (!fresh) done[index] = true // kosong atau halaman berulang
+            // kosong atau halaman berulang
+            if (page.isEmpty() || (readable.isNotEmpty() && !fresh)) done[index] = true
         }
         val items = ArrayList<T>(pageSize)
         while (items.size < pageSize && buffers.any { it.isNotEmpty() }) {
@@ -131,7 +138,7 @@ class CatalogPager<T>(
             }
         }
         val status = when {
-            failed -> PageStatus.ERROR
+            failed.any { it } -> PageStatus.ERROR
             buffers.all { it.isEmpty() } && done.all { it } -> PageStatus.END
             items.size < pageSize && fetches >= maxFetches -> PageStatus.LIMIT
             else -> PageStatus.MORE
