@@ -68,8 +68,13 @@ class APIRepository(val api: MainAPI) {
         private var cacheIndex: Int = 0
         const val CACHE_SIZE = 20
 
-        /** Dipanggil saat toggle 18+ berubah. */
+        // naik setiap toggle 18+ berubah; request yang dimulai sebelumnya tidak boleh mengisi cache
+        @Volatile
+        private var generation: Int = 0
+
+        /** Dipanggil setelah toggle 18+ berubah. */
         fun clearCache() = cache.withLock {
+            generation++
             cache.clear()
             cacheIndex = 0
         }
@@ -106,6 +111,7 @@ class APIRepository(val api: MainAPI) {
                 if (isInvalidData(url)) throw ErrorLoadingException()
                 val fixedUrl = api.fixUrl(url)
                 val lookingForHash = Pair(api.name, fixedUrl)
+                val started = generation
 
                 val cached = cache.withLock {
                     var found: LoadResponse? = null
@@ -120,12 +126,15 @@ class APIRepository(val api: MainAPI) {
                 }
 
                 if (cached != null) return@withTimeout guard(cached)
-                api.load(fixedUrl)?.also { response ->
-                    // Remove all blank tags as early as possible
-                    response.tags = response.tags?.filter { it.isNotBlank() }
-                    val add = SavedLoadResponse(unixTime, response, lookingForHash)
+                val response = api.load(fixedUrl) ?: throw ErrorLoadingException()
+                // Remove all blank tags as early as possible
+                response.tags = response.tags?.filter { it.isNotBlank() }
+                // diperiksa sebelum disimpan, supaya item 18+ tidak pernah masuk cache saat toggle OFF
+                guard(response)
+                val add = SavedLoadResponse(unixTime, response, lookingForHash)
 
-                    cache.withLock {
+                cache.withLock {
+                    if (started == generation) {
                         if (cache.size > CACHE_SIZE) {
                             cache[cacheIndex] = add // rolling cache
                             cacheIndex = (cacheIndex + 1) % CACHE_SIZE
@@ -133,7 +142,9 @@ class APIRepository(val api: MainAPI) {
                             cache.add(add)
                         }
                     }
-                }?.let(::guard) ?: throw ErrorLoadingException()
+                }
+                // toggle bisa berubah di antara pemeriksaan pertama dan penyimpanan
+                guard(response)
             }
         }
     }
