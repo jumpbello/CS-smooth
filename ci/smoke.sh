@@ -118,7 +118,10 @@ done
 sleep 5; shot u1
 press "Search"; press "Browse by genre"; sleep 8; shot u0           # katalog genre
 press "=Comedy"; sleep 8; shot u0b
+adb shell input tap 190 640; sleep 6; shot u0c                   # judul pertama: cari di penyedia
 adb shell input keyevent KEYCODE_BACK; sleep 3
+# keyboard layar pencarian menutupi tab bar
+adb shell dumpsys input_method | grep -q "mInputShown=true" && { adb shell input keyevent KEYCODE_BACK; sleep 3; }
 press "Settings"; shot u2
 adb shell input swipe 540 1400 540 300 300; sleep 3; shot u3   # ujung daftar tidak tertutup bar
 adb shell input swipe 540 500 540 1400 300; sleep 3
@@ -145,7 +148,7 @@ pack() { # $1 = awalan nama bagian, sisanya = argumen montage
     base64 -w0 $name.jpg | split -b 3700 -d -a 2 - part-$name.
 }
 pack img -geometry 400x+3+3 -tile 3x shot-p*.png
-pack ui -geometry 300x+3+3 -tile 4x shot-u*.png
+pack ui -geometry 240x+3+3 -tile 5x shot-u*.png
 
 bash ci/annotate.sh notice angka < numbers.txt
 # satu annotation dibatasi sekitar 4 KB
