@@ -98,18 +98,19 @@ private data class MalAnime(
     @JsonProperty("score") val score: Double?,
     @JsonProperty("genres") val genres: List<MalName>?,
     @JsonProperty("themes") val themes: List<MalName>?,
+    @JsonProperty("explicit_genres") val explicit: List<MalName>?,
 )
 private data class MalPage(@JsonProperty("data") val data: List<MalAnime>?)
 
 private suspend fun myanimelist(genre: String?, offset: Int): List<CatalogEntry> {
     val response = app.get(malUrl(genre, offset / 25 + 1))
     // batas laju / server MAL sedang gagal harus jadi error, bukan daftar kosong
-    check(response.isSuccessful) { "Jikan ${response.code}" }
+    check(response.isSuccessful) { "Tenrai ${response.code}" }
     return response.parsed<MalPage>().data!!.mapNotNull {
         CatalogEntry(
             it.english ?: it.title ?: return@mapNotNull null, it.images?.jpg?.large,
             it.year ?: it.aired?.prop?.from?.year, it.score,
-            (it.genres.orEmpty() + it.themes.orEmpty()).map { g -> if (g.name == "Suspense") "Thriller" else g.name },
+            (it.genres.orEmpty() + it.themes.orEmpty() + it.explicit.orEmpty()).map { g -> if (g.name == "Suspense") "Thriller" else g.name },
             MediaKind.ANIME,
         )
     }
@@ -164,7 +165,7 @@ private fun pagerFor(filter: CatalogFilter): CatalogPager<CatalogEntry> {
         }
     }
     return CatalogPager(sources, { "${it.kind}:${it.name.lowercase()}:${it.year}" }, { entry ->
-        filter.matches(entry) && (MainAPI.settingsForProvider.enableAdult || !NsfwGuard.isAdult(null, entry.genres))
+        filter.matches(entry) && entry.genres.orEmpty().none { it in hiddenAnimeGenres } && (MainAPI.settingsForProvider.enableAdult || !NsfwGuard.isAdult(null, entry.genres))
     })
 }
 

@@ -23,6 +23,7 @@ class GenreTest {
     fun malUrlCoversEveryGenreAndHidesAdultTitles() {
         assertTrue(animeGenres.all { it in malGenreIds })
         val url = malUrl("Thriller", 3)
+        assertTrue(url.startsWith("https://api.tenrai.org/v1/anime?"))
         assertTrue(url.contains("sfw=true") && url.contains("genres_exclude=9,12,49"))
         assertTrue(url.contains("page=3") && url.endsWith("&genres=41"))
     }

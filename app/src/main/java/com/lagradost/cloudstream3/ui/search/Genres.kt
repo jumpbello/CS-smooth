@@ -21,9 +21,15 @@ val malGenreIds = mapOf(
     "Thriller" to 41,
 )
 
-/** MyAnimeList lewat Jikan (API tidak resmi, tanpa kunci). Ecchi, Hentai, Erotica dikecualikan. */
+/** Tidak ditampilkan di katalog, juga kalau server mengabaikan pengecualiannya. */
+val hiddenAnimeGenres = setOf("Ecchi", "Hentai", "Erotica")
+
+/**
+ * MyAnimeList lewat Tenrai (tidak resmi, tanpa kunci, format sama dengan Jikan v4 yang sudah ditutup).
+ * Ecchi, Hentai, Erotica dikecualikan.
+ */
 fun malUrl(genre: String?, page: Int) =
-    "https://api.jikan.moe/v4/anime?sfw=true&genres_exclude=9,12,49&order_by=members&sort=desc&limit=25&page=$page" +
+    "https://api.tenrai.org/v1/anime?sfw=true&genres_exclude=9,12,49&order_by=members&sort=desc&limit=25&page=$page" +
             genre?.let { "&genres=${malGenreIds.getValue(it)}" }.orEmpty()
 
 /** Katalog anime publik; judul dewasa disaring di permintaannya. [genre] harus dari [animeGenres]. */
